@@ -1,0 +1,223 @@
+# Event profiles: dates, countries and footprint box of each event. Used as filters (input window,
+# gazetteer countries, event-box check); they never pick a place.
+#
+# Filled from the corpus (computed, do not edit by hand):
+#   hazard            from the event folder name
+#   tweets_from/to    min / max tweet time from the tweet IDs (UTC)
+# Filled from plan decisions:
+#   include           earthquakes excluded in v1
+# TO FILL BY HAND from official sources, then checked by a second person (null = not filled yet):
+#   start, end        official event dates (UTC, YYYY-MM-DD)
+#   countries         ISO 3166-1 alpha-2 codes, used by the gazetteer filter
+#   bbox              [min_lon, min_lat, max_lon, max_lat] footprint box
+#   sources           URLs used for the hand-filled fields
+
+events:
+  california_wildfires_2018:
+    hazard: Wildfire
+    include: true
+    tweets_from: "2018-11-10 05:55"
+    tweets_to: "2018-11-21 21:27"
+    start: "2018-11-08"
+    end: "2018-11-25"
+    countries: [US]
+    bbox: [-122.4, 32.8, -117.2, 40.4]
+    sources:
+      - https://www.fire.ca.gov/incidents/2018/11/8/camp-fire/   # start, end (Camp Fire 8 Nov - 100% contained 25 Nov)
+      - https://www.fire.ca.gov/incidents/2018/11/8/woolsey-fire/   # start, countries, bbox (Woolsey/Hill fires, LA + Ventura counties)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in Butte, Los Angeles, Ventura counties + 0.5 deg
+  canada_wildfires_2016:
+    hazard: Wildfire
+    include: true
+    tweets_from: "2016-05-06 10:16"
+    tweets_to: "2016-05-17 00:51"
+    start: "2016-05-01"
+    end: "2016-07-04"
+    countries: [CA]
+    bbox: [-112.6, 55.1, -109.9, 59.3]
+    sources:
+      - https://en.wikipedia.org/wiki/2016_Fort_McMurray_wildfire   # start, countries, bbox (Wood Buffalo AB; spread into SK)
+      - https://globalnews.ca/news/2804668/fort-mcmurray-wildfire-the-beast-finally-under-control/   # end (declared under control 4 Jul 2016)
+      - https://download.geonames.org/export/dump/CA.zip   # bbox: GeoNames populated places in Wood Buffalo + 0.5 deg (east edge reaches AB/SK border)
+  greece_wildfires_2018:
+    hazard: Wildfire
+    include: true
+    tweets_from: "2018-07-24 10:16"
+    tweets_to: "2018-07-28 20:10"
+    start: "2018-07-23"
+    end: "2018-07-26"
+    countries: [GR]
+    bbox: [22.7, 37.2, 24.6, 38.9]
+    sources:
+      - https://en.wikipedia.org/wiki/2018_Attica_wildfires   # start, end, countries, bbox (Attica: Kineta, Penteli, Mati)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in Attica mainland units (W/E Attica, Athens; Piraeus/islands excluded) + 0.5 deg
+  cyclone_idai_2019:
+    hazard: Hurricane
+    include: true
+    tweets_from: "2019-03-15 09:38"
+    tweets_to: "2019-03-29 17:35"
+    start: "2019-03-04"
+    end: "2019-03-21"
+    countries: [MG, MW, MZ, ZW]
+    bbox: [25.3, -27.4, 50.8, -9.2]
+    sources:
+      - https://en.wikipedia.org/wiki/Cyclone_Idai   # start (formed), end (dissipated), countries
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in MZ, MW, ZW, MG (whole countries) + 0.5 deg
+  hurricane_dorian_2019:
+    hazard: Hurricane
+    include: true
+    tweets_from: "2019-08-30 17:20"
+    tweets_to: "2019-09-01 22:43"
+    start: "2019-08-24"
+    end: "2019-09-07"
+    countries: [BB, BS, CA, DM, GP, LC, MQ, PR, US, VG, VI]
+    bbox: [-87.9, 12.5, -52.1, 57.1]
+    sources:
+      - https://www.nhc.noaa.gov/data/tcr/AL052019_Dorian.pdf   # start, end (NHC TCR, 24 Aug - 7 Sep 2019); countries BS, US, CA
+      - https://en.wikipedia.org/wiki/Hurricane_Dorian   # countries (Lesser Antilles islands, PR, VI, VG impacts; US states FL GA SC NC DE NJ ME)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in listed countries / US states / NS, NL, PE + 0.5 deg
+  hurricane_florence_2018:
+    hazard: Hurricane
+    include: true
+    tweets_from: "2018-09-11 06:22"
+    tweets_to: "2018-09-18 06:26"
+    start: "2018-08-31"
+    end: "2018-09-17"
+    countries: [BM, CA, CV, US]
+    bbox: [-87.9, 14.3, -22.3, 57.1]
+    sources:
+      - https://www.nhc.noaa.gov/data/tcr/AL062018_Florence.pdf   # start, end (NHC TCR, 31 Aug - 17 Sep 2018)
+      - https://en.wikipedia.org/wiki/Hurricane_Florence   # countries (Cape Verde, Bermuda, US states NC SC VA GA MD FL NY; Atlantic Canada in infobox)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in CV, BM, listed US states, NB NS PE NL + 0.5 deg
+  hurricane_harvey_2017:
+    hazard: Hurricane
+    include: true
+    tweets_from: "2017-08-25 00:00"
+    tweets_to: "2017-09-01 05:01"
+    start: "2017-08-17"
+    end: "2017-09-01"
+    countries: [BB, BZ, GY, HN, KY, MX, NI, SR, US, VC]
+    bbox: [-107.2, 2.8, -53.5, 39.7]
+    sources:
+      - https://www.nhc.noaa.gov/data/tcr/AL092017_Harvey.pdf   # start, end (NHC TCR, 17 Aug - 1 Sep 2017)
+      - https://en.wikipedia.org/wiki/Hurricane_Harvey   # countries (infobox + impacts: BB, VC, SR, GY; NI, HN, BZ, KY, Yucatan; US states TX LA AR AL TN KY NC)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in listed countries, MX Campeche/Q.Roo/Yucatan, listed US states + 0.5 deg
+  hurricane_irma_2017:
+    hazard: Hurricane
+    include: true
+    tweets_from: "2017-09-06 04:40"
+    tweets_to: "2017-09-17 21:35"
+    start: "2017-08-30"
+    end: "2017-09-12"
+    countries: [AG, AI, BB, BL, BQ, BS, CU, DO, GP, HT, KN, LC, MF, PR, SX, TC, US, VG, VI]
+    bbox: [-90.6, 11.6, -58.9, 37.1]
+    sources:
+      - https://www.nhc.noaa.gov/data/tcr/AL112017_Irma.pdf   # start, end (NHC TCR, 30 Aug - 12 Sep 2017)
+      - https://en.wikipedia.org/wiki/Hurricane_Irma   # countries (Impact subsections; US states FL GA SC NC AL TN)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in listed countries / US states + 0.5 deg
+  hurricane_maria_2017:
+    hazard: Hurricane
+    include: true
+    tweets_from: "2017-09-20 15:28"
+    tweets_to: "2017-09-30 14:13"
+    start: "2017-09-16"
+    end: "2017-09-30"
+    countries: [BB, BS, DM, DO, GP, HT, KN, LC, MQ, PR, TC, US, VI]
+    bbox: [-87.9, 12.5, -58.9, 41.8]
+    sources:
+      - https://www.nhc.noaa.gov/data/tcr/AL152017_Maria.pdf   # start, end (NHC TCR, 16-30 Sep 2017); countries DM GP MQ VI PR DO HT US
+      - https://en.wikipedia.org/wiki/Hurricane_Maria   # countries (LC, BB, KN impacts; TC, BS in infobox; US states NC NJ FL)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in listed countries / US states + 0.5 deg
+  hurricane_matthew_2016:
+    hazard: Hurricane
+    include: true
+    tweets_from: "2016-10-04 19:06"
+    tweets_to: "2016-10-06 05:45"
+    start: "2016-09-28"
+    end: "2016-10-09"
+    countries: [AW, BS, CA, CO, CU, CW, DM, DO, GD, HT, JM, LC, MQ, US, VC, VE]
+    bbox: [-87.9, 1.4, -52.1, 57.1]
+    sources:
+      - https://www.nhc.noaa.gov/data/tcr/AL142016_Matthew.pdf   # start, end (NHC TCR, 28 Sep - 9 Oct 2016)
+      - https://en.wikipedia.org/wiki/Hurricane_Matthew   # countries (Impact subsections; VE in infobox; CO La Guajira; US FL GA SC NC VA; CA NS PE NL)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in listed countries, CO La Guajira, US states, NS PE NL + 0.5 deg
+  kerala_floods_2018:
+    hazard: Flood
+    include: true
+    tweets_from: "2018-08-17 09:18"
+    tweets_to: "2018-08-26 17:43"
+    start: "2018-08-07"
+    end: "2018-08-19"
+    countries: [IN]
+    bbox: [74.3, 7.8, 77.7, 13.3]
+    sources:
+      - https://floodobservatory.colorado.edu/wiki/FloodReport:Report-004663   # start (DFO 4663 began 2018-08-07, first August spell)
+      - https://india.mongabay.com/2018/09/cwc-report-on-kerala-floods-dams-not-to-be-blamed/   # end (CWC report: abnormal rainfall to 19 Aug 2018)
+      - https://en.wikipedia.org/wiki/2018_Kerala_floods   # countries, bbox (Kerala, India only)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in Kerala + 0.5 deg
+  maryland_floods_2018:
+    hazard: Flood
+    include: true
+    tweets_from: "2018-05-28 16:22"
+    tweets_to: "2018-05-31 23:32"
+    start: "2018-05-27"
+    end: "2018-05-27"
+    countries: [US]
+    bbox: [-77.7, 38.2, -75.8, 40.2]
+    sources:
+      - https://www.weather.gov/lwx/EllicottCityFlood2018   # start, end, bbox (Howard Co., Baltimore Co., Baltimore City)
+      - https://en.wikipedia.org/wiki/2018_Maryland_flood   # bbox (also Anne Arundel, Carroll counties)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in those 5 counties + 0.5 deg
+  midwestern_us_floods_2019:
+    hazard: Flood
+    include: true
+    tweets_from: "2019-03-25 17:54"
+    tweets_to: "2019-04-01 12:47"
+    start: "2019-03-14"
+    end: "2019-03-31"
+    countries: [US]
+    bbox: [-104.6, 35.5, -87.0, 49.5]
+    sources:
+      - https://www.ncei.noaa.gov/access/billions/events-US-1980-2024.csv   # start, end (NCEI 'Missouri River and North Central Flooding (March 2019)', 20190314-20190331)
+      - https://en.wikipedia.org/wiki/2019_Midwestern_U.S._floods   # countries, bbox (states NE MO SD IA KS IL ND MN)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in those 8 states + 0.5 deg
+  srilanka_floods_2017:
+    hazard: Flood
+    include: true
+    tweets_from: "2017-05-31 16:24"
+    tweets_to: "2017-06-11 14:42"
+    start: "2017-05-23"
+    end: "2017-06-14"
+    countries: [LK]
+    bbox: [79.2, 5.4, 82.4, 10.4]
+    sources:
+      - https://floodobservatory.colorado.edu/wiki/FloodReport:Report-004474   # start, end (DFO 4474: 2017-05-23 to 2017-06-14)
+      - https://en.wikipedia.org/wiki/2017_Sri_Lanka_floods   # countries (15 districts, Sri Lanka only)
+      - https://download.geonames.org/export/dump/cities1000.zip   # bbox: GeoNames places in Sri Lanka (whole country) + 0.5 deg
+
+  # Excluded in v1 (no physical weather link).
+  ecuador_earthquake_2016:
+    hazard: Earthquake
+    include: false
+    tweets_from: "2016-04-17 05:06"
+    tweets_to: "2016-04-18 17:45"
+  italy_earthquake_aug_2016:
+    hazard: Earthquake
+    include: false
+    tweets_from: "2016-08-24 15:24"
+    tweets_to: "2016-08-26 13:09"
+  kaikoura_earthquake_2016:
+    hazard: Earthquake
+    include: false
+    tweets_from: "2016-09-01 19:11"
+    tweets_to: "2016-11-21 21:36"
+  pakistan_earthquake_2019:
+    hazard: Earthquake
+    include: false
+    tweets_from: "2019-09-24 11:53"
+    tweets_to: "2019-09-25 05:56"
+  puebla_mexico_earthquake_2017:
+    hazard: Earthquake
+    include: false
+    tweets_from: "2017-09-20 15:18"
+    tweets_to: "2017-09-27 17:03"

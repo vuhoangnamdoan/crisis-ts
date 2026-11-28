@@ -1,0 +1,112 @@
+"""Weather tool and the weather and link stages, with a fake Earth Engine backend (no network)."""
+
+import json
+
+import pytest
+
+from geoalign import pipeline
+from geoalign.records import Site
+from geoalign.store import load_config
+from geoalign.tools import weather as W
+
+from .test_stages import ctx, tweets  # noqa: F401  (fixture and helper reused)
+
+HOUR = 3_600_000
+T = 1_536_664_590_000                    # 2018-09-11 11:16:30 UTC
+RAW = {"temperature_2m": 293.15, "dewpoint_temperature_2m": 283.15, "surface_pressure": 101_000.0,
+       "mean_sea_level_pressure": 101_300.0, "u_component_of_wind_10m": 0.0,
+       "v_component_of_wind_10m": -5.0, "instantaneous_10m_wind_gust": 9.0, "total_precipitation": 0.002,
+       "total_cloud_cover": 0.5, "convective_available_potential_energy": 100.0,
+       "total_column_water_vapour": 40.0, "runoff": 0.001, "volumetric_soil_water_layer_1": 0.3,
+       "boundary_layer_height": 800.0}
+
+
+class FakeBackend:
+    def __init__(self, drop_hours=0):
+        self.calls, self.drop_hours = [], drop_hours
+
+    def fetch(self, geometry, start_ms, end_ms, bands):
+        self.calls.append((geometry["type"], start_ms, end_ms))
+        times = list(range(start_ms, end_ms + 1, HOUR))[self.drop_hours:]
+        return {"times": times, "values": {b: [RAW[b]] * len(times) for b in bands}}
+
+
+def point_site(tier="A", shape_ref=None):
+    return Site("1", "place", "local", "gazetteer", "Florence", 34.2, -79.8, tier, shape_ref=shape_ref)
+
+
+def test_window_hours_end_at_tweet_hour():
+    hours = W.window_hours(T, 120)
+    assert len(hours) == 120 and hours[-1] == T - T % HOUR and hours[-1] <= T
+    assert hours[0] == hours[-1] - 119 * HOUR
+
+
+def test_derived_formulas():
+    assert W.relative_humidity(20.0, 20.0) == pytest.approx(100.0)
+    assert W.relative_humidity(20.0, 10.0) == pytest.approx(52.6, abs=0.3)
+    assert W.wind_dir_deg(0.0, -5.0) == pytest.approx(0.0)       # blowing south = from the north
+    assert W.wind_dir_deg(-5.0, 0.0) == pytest.approx(90.0)      # blowing west = from the east
+
+
+def test_window_converts_and_caches(cache):
+    be = FakeBackend()
+    era5 = W.ERA5(be, cache, load_config("weather.yaml"))
+    w = era5.window(point_site(), T)
+    v = w["values"]
+    assert w["complete"] and w["end_ms"] == T - T % HOUR and len(v["t2m_c"]) == 120
+    assert v["t2m_c"][0] == pytest.approx(20.0) and v["sp_hpa"][0] == pytest.approx(1010.0)
+    assert v["tp_mm"][0] == pytest.approx(2.0) and v["wind_speed_ms"][0] == pytest.approx(5.0)
+    assert set(v) == {"tp_mm", "t2m_c", "msl_hpa", "sp_hpa", "swvl1", "wind_speed_ms", "wind_dir_deg", "rh_pct"}
+    era5.window(point_site(), T)
+    assert len(be.calls) == 1 and be.calls[0][0] == "Point"
+
+
+def test_missing_hours_flagged():
+    w = W.ERA5(FakeBackend(drop_hours=2), None, load_config("weather.yaml")).window(point_site(), T)
+    assert not w["complete"] and w["missing"]["t2m_c"] == 2 and w["values"]["t2m_c"][0] is None
+
+
+def test_tier_b_uses_outline(tmp_path):
+    ref = tmp_path / "s.geojson"
+    ref.write_text(json.dumps({"type": "Feature", "properties": {}, "geometry": {
+        "type": "Polygon", "coordinates": [[[-80, 34], [-79, 34], [-79, 35], [-80, 35], [-80, 34]]]}}))
+    be = FakeBackend()
+    W.ERA5(be, None, load_config("weather.yaml")).window(point_site("B", str(ref)), T)
+    assert be.calls[0][0] == "Polygon"
+    with pytest.raises(ValueError, match="shape_ref"):
+        W.site_geometry(point_site("B"))
+
+
+def test_no_project_is_reported():
+    cfg = dict(load_config("weather.yaml"), gee_project=None)
+    with pytest.raises(ValueError, match="gee_project"):
+        W.ERA5(None, None, cfg)
+
+
+# ---- stages -----------------------------------------------------------------------------------------
+def test_weather_and_link_stages(ctx):  # noqa: F811
+    ctx.weather = W.ERA5(FakeBackend(), ctx.cache, load_config("weather.yaml"))
+    tw = tweets()
+    counts = pipeline.run_until(ctx, "link", tw)
+    assert counts["weather"]["done"] == 4 and counts["weather"]["skipped"] == 2
+    links = {r["tweet_id"]: r for r in ctx.store("link").read("e1")}
+    l1, l2, l3, l4, l5, l6 = (links[t.tweet_id] for t in tw)
+    assert l1["status"] == "linked" and len(l1["links"]) == 1
+    row = l1["links"][0]
+    assert row["site"]["site_id"] == "4578737" and row["window_end_ms"] <= row["tweet_time_ms"]
+    assert row["models"] == {"reader": "Qwen/Qwen3.5-9B", "resolver": "Qwen/Qwen3.5-9B"}
+    assert row["reason"] == 'basis stated; lookup single; quote "Flooding in Florence"'
+    assert l2["status"] == "linked" and l2["links"][0]["site"]["tier"] == "B"
+    assert l3["status"] == "dropped" and l3["drop"]["reason_code"] == "no_path1_mention"
+    assert [x["reason"].split(";")[1].strip() for x in l4["links"]] == ["lookup same_cell", "lookup tie_llm"]
+    assert l4["links"][1]["models"]["resolver_tie"] == "Qwen/Qwen3.5-9B"
+    assert len(l5["links"]) == 1 and "covers Conway, Socastee" in l5["links"][0]["reason"]
+    assert l6["status"] == "dropped" and l6["drop"]["reason_code"] == "out_of_window"
+
+
+def test_link_drops_incomplete_weather(ctx):  # noqa: F811
+    ctx.weather = W.ERA5(FakeBackend(drop_hours=1), ctx.cache, load_config("weather.yaml"))
+    pipeline.run_until(ctx, "link", tweets())
+    l1 = {r["tweet_id"]: r for r in ctx.store("link").read("e1")}[tweets()[0].tweet_id]
+    assert l1["status"] == "dropped" and l1["drop"]["stage"] == "weather"
+    assert l1["drop"]["reason_code"] == "weather_missing"

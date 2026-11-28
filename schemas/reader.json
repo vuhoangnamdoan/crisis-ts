@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "properties": {
+    "mentions": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "level": {
+            "enum": [
+              "local",
+              "county",
+              "large"
+            ]
+          },
+          "role": {
+            "enum": [
+              "event_site",
+              "dateline",
+              "origin",
+              "destination",
+              "mention_only"
+            ]
+          },
+          "qualifier": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "text",
+          "level",
+          "role",
+          "qualifier"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "abstain": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "mentions",
+    "abstain"
+  ],
+  "additionalProperties": false
+}

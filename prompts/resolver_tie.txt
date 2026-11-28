@@ -1,0 +1,17 @@
+TASK
+The gazetteer has several places that fit the reading below. Choose the one the tweet means, or abstain.
+
+INPUT
+Tweet: $tweet
+Event: $event_summary
+Mention: "$mention"   level: $level
+Reading: $reading   basis: $basis   reason: $reason
+Candidates (id | name | feature | admin chain | population | inside event box | km from event box):
+$candidate_table
+
+RULES
+1. Choose an id from the table only. If none fits, or two or more fit equally well, return null.
+2. Prefer the feature that matches the level: a town or local feature for local, a county or district for county.
+3. Prefer the candidate that agrees with the other places in the tweet.
+4. Do not choose by population alone. Do not write coordinates.
+5. Give a reason of at most 25 words.

@@ -1,0 +1,25 @@
+# Weather stage. ERA5 hourly on Google Earth Engine. Band names checked on the GEE catalog page
+# (https://developers.google.com/earth-engine/datasets/catalog/ECMWF_ERA5_HOURLY).
+
+gee_project: null            # TO FILL: Google Cloud project ID registered for Earth Engine
+collection: ECMWF/ERA5/HOURLY
+scale_m: 27830               # native pixel size
+window_hours: 120            # window ends at the tweet hour; no value after the tweet time
+
+# band: [stored_name, conversion]   conversion: none | K_to_C | Pa_to_hPa | m_to_mm
+bands:
+  total_precipitation:            [tp_mm, m_to_mm]      # rain in the hour ending at the timestamp
+  temperature_2m:                 [t2m_c, K_to_C]
+  dewpoint_temperature_2m:        [d2m_c, K_to_C]       # only to compute relative humidity
+  u_component_of_wind_10m:        [u10_ms, none]        # eastward wind
+  v_component_of_wind_10m:        [v10_ms, none]        # northward wind
+  mean_sea_level_pressure:        [msl_hpa, Pa_to_hPa]
+  surface_pressure:               [sp_hpa, Pa_to_hPa]
+  volumetric_soil_water_layer_1:  [swvl1, none]         # soil water 0-7 cm, volume fraction
+
+derived:                     # computed in code from the bands above
+  - wind_speed_ms            # sqrt(u10^2 + v10^2)
+  - wind_dir_deg             # direction the wind blows from, 0-360 deg (0 = north, 90 = east)
+  - rh_pct                   # relative humidity from t2m_c and d2m_c
+
+inputs_only: [d2m_c, u10_ms, v10_ms]   # used to compute the derived series, then dropped from the window

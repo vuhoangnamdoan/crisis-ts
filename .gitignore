@@ -1,0 +1,9 @@
+# Large or machine-specific files: never commit.
+# raw/: GeoNames dumps, geoBoundaries layers, gazetteer.sqlite (1.2 GB); rebuild with scripts/build_gazetteer.py
+raw/
+# outputs/: run results, LLM cache, shapes
+outputs/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store

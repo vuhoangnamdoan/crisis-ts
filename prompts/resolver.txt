@@ -1,0 +1,44 @@
+TASK
+A tweet about a crisis event names one or more places. For each idx in "To resolve", decide whether
+to keep the place. If you keep it, say exactly which real place it is, so code can find it in a gazetteer.
+
+INPUT
+Event: $event_summary
+Tweet: $tweet
+All place mentions (idx | text | level | role from the reader | qualifier):
+$mention_table
+To resolve: $resolve_idx
+States or provinces for this event, by country:
+$admin1_list
+
+STEPS (for each idx in "To resolve")
+First write reason (at most 25 words): what the mention is, whether the tweet says this event's hazard
+is there, and so why you keep or drop it. Then decide, following the reason:
+1. Is it a place? A storm, person or organisation is not, and neither is a hashtag of the storm name
+   (#Florence). If not: keep=false.
+2. Is the place about this event? A place named for another storm, fire or year (for example a past
+   hurricane) is not. If not: keep=false.
+3. Does the tweet say the hazard or its damage is at this place? A reporter's location, where help comes
+   from or goes to, or a passing mention is not enough. The reader's role is a hint, not the answer.
+   If not: keep=false.
+4. Which state or province is it in? Use the first that applies and set basis:
+   stated           the tweet writes the state or county with the place
+   co_mention       another place in the tweet lies in one state, and this place fits there
+   single_place     only one well-known place in the event countries has this name
+   event_knowledge  the tweet gives no clue, but from what you know of this event only one place
+                    with this name was affected
+   If none applies, or two states are equally likely: keep=false.
+5. Fill the fields:
+   name     the place name alone, as a gazetteer lists it ("Florence", "Horry County"); expand short forms
+            and write a hashtag in words ("#BladenCounty" -> "Bladen County")
+   admin1   one name from the list above, or "" if the country has none
+   admin2   the county or district if the tweet gives it or you are sure; else ""
+   country  the ISO code
+6. quote: copy at most 12 words from the tweet that show the hazard at this place.
+If keep=true, name and basis must be filled. For a place you do not keep, set name, admin1, admin2 and
+quote to "", country to any listed code, basis to none.
+
+RULES
+- Answer once for every idx in "To resolve", and for no other idx.
+- Do not write coordinates or IDs. Do not add places that are not in the list.
+- If unsure, keep=false. A dropped place costs less than a wrong one.

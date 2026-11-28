@@ -1,0 +1,16 @@
+# LLM server and models. The pipeline talks to a vLLM server through its OpenAI-compatible API.
+# Every call is cached; the cache key holds the model, the options and the full prompt text, so an edited
+# prompt or another model makes new calls and old answers are never reused by mistake.
+
+base_url: http://localhost:8000/v1
+
+models:                 # model of each LLM step; must be the name the vLLM server serves
+  reader: Qwen/Qwen3.5-9B
+  resolver: Qwen/Qwen3.5-9B
+  resolver_tie: Qwen/Qwen3.5-9B
+
+temperature: 0
+seed: 0
+thinking: false         # Qwen3.5 thinks by default; off so the reply is the JSON only
+timeout_s: 300
+max_retries: 1          # one retry when the reply does not match the schema

@@ -1,0 +1,13 @@
+# Reader levels the lookup searches. The Reader can also return "large" (state, region, country,
+# continent); the split drops those.
+#
+#   level -> GeoNames feature codes the lookup keeps for it ("P.*" = every code of class P)
+#            see https://www.geonames.org/export/codes.html
+levels:
+  local:  ["P.*", "S.*", "L.*", "H.*", "T.*", "R.*", "V.*", "U.*"]   # smaller than a county: every non-admin code
+  county: ["A.ADM2", "A.ADM3"]                                       # county, parish, district
+
+# Weather type comes from the GeoNames row the lookup chose, not from the Reader:
+#   outline -> weather averaged over the place's real boundary (counties, districts, islands)
+#   point   -> weather from the ERA5 cell at the place (every other code)
+outline: ["A.ADM2", "A.ADM3", "T.ISL", "T.ISLS", "T.ISLET", "T.ISLT", "T.ISLX"]

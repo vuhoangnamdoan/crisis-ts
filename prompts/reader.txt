@@ -1,0 +1,39 @@
+TASK
+Read one tweet about a crisis event. List every place mention and say what role it plays.
+
+STEPS
+1. Find each phrase that names a place. Copy the exact text as it appears in the tweet.
+2. Give each mention a level:
+   local    smaller than a county: city, town, village, part of a city, landmark, building, school,
+            park, river, dam, airport, road, bridge, island
+   county   county or parish, or a district (second-level area) outside the United States
+   large    state, province, region (for example "the Carolinas", "Southeast US"), country, continent,
+            or an island that is a state, territory or country (Puerto Rico)
+3. Give each mention a role:
+   event_site     the hazard happens or happened there (fire, flood, landfall, damage, evacuation)
+   dateline       where the reporter or outlet is based, for example "CITY, ST -" at the start
+   origin         where people or aid come from
+   destination    where people or aid go to
+   mention_only   any other mention
+4. If a larger place is written only to say where another place is, as in "Florence, South Carolina",
+   "Florence, SC" or "Paradise in Butte County", it is the qualifier of that place. Put its exact text
+   in the qualifier field of the smaller place and do not list it as its own mention. List a larger
+   place as its own mention only when the tweet says the hazard is there in its own right. Use an
+   empty qualifier when there is none.
+5. If there is no place mention, return an empty list and set abstain to true.
+
+RULES
+- Use only the tweet and the event summary. Do not add places that are not in the tweet.
+- Copy each mention text exactly; it must appear in the tweet.
+- Do not write coordinates.
+- A dateline is not an event_site unless the text says the hazard is there.
+- A storm or event name is not a place. "Florence" in "Hurricane Florence" is not a mention.
+- A hashtag can name a place (#BladenCounty, #WilmingtonNC). Copy it as written, with the "#".
+- A hashtag that is only the storm or event name (#Florence, #HurricaneFlorence) is not a place.
+- Copy short forms as written ("Myrtle Bch", "NOLA"). Do not expand them.
+
+EVENT SUMMARY
+$event_summary
+
+TWEET
+$tweet

@@ -1,0 +1,14 @@
+# Thresholds used by the pipeline.
+
+input_filter:          # normalize: tweet time must lie in [start - days_before, end + days_after]
+  days_before: 2
+  days_after: 21
+
+lookup:
+  max_rows: 10         # most gazetteer rows shown to the tie Resolver
+
+check:
+  bbox_margin_km: 50   # sites: a site must lie inside the event box or within this distance of it
+
+boundaries:
+  name_match_min: 85   # outline must match the place name (rapidfuzz token_set_ratio, 0-100)
