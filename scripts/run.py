@@ -14,7 +14,7 @@ a smaller one. To start again from zero, delete geoalign/outputs/.
 Writes to geoalign/outputs/runs/main/:
   <stage>/<event>.jsonl   results of each stage
   run.log                 everything this script prints, every run appended
-  llm_outputs.txt         every model output as written (stage | tweet, then the raw JSON)
+  llm_outputs.txt         every model output as written (stage | tweet, the thinking if on, the raw JSON)
 """
 
 import argparse
@@ -51,8 +51,11 @@ class Tee:
 
 def write_llm_outputs(cache: Cache, path: Path) -> None:
     with open(path, "w") as fh:
-        for stage, tweet, raw in cache.llm_outputs():
-            fh.write(f"===== {stage} | {tweet}\n{raw}\n\n")
+        for stage, tweet, raw, thinking in cache.llm_outputs():
+            fh.write(f"===== {stage} | {tweet}\n")
+            if thinking:
+                fh.write(f"--- thinking\n{thinking.strip()}\n--- answer\n")
+            fh.write(f"{raw}\n\n")
 
 
 def main():

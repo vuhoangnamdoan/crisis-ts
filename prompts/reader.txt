@@ -10,10 +10,11 @@ STEPS
    large    state, province, region (for example "the Carolinas", "Southeast US"), country, continent,
             or an island that is a state, territory or country (Puerto Rico)
 3. Give each mention a role:
-   event_site     the hazard happens or happened there (fire, flood, landfall, damage, evacuation)
+   event_site     the event affects the place: hazard, damage, flooding, outages, closures, warnings,
+                  evacuations, shelters or rescues there
    dateline       where the reporter or outlet is based, for example "CITY, ST -" at the start
    origin         where people or aid come from
-   destination    where people or aid go to
+   destination    where people or aid go to, outside the affected area (hotels for evacuees in another state)
    mention_only   any other mention
 4. If a larger place is written only to say where another place is, as in "Florence, South Carolina",
    "Florence, SC" or "Paradise in Butte County", it is the qualifier of that place. Put its exact text

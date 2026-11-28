@@ -2,7 +2,8 @@
 
 Two tables:
 - ``llm_calls``: one row per (stage, model, options, rendered prompt). Stores the input, the raw output,
-  the parsed JSON, whether it passed the schema, attempts, tokens and seconds. A rerun with the same
+  the parsed JSON, whether it passed the schema, attempts, tokens, seconds and the thinking text (when
+  thinking is on). A rerun with the same
   inputs is served from here, so the build is repeatable.
 - ``tool_calls``: one row per (tool, input) for non-LLM tools (gazetteer, OpenStreetMap, GEE weather).
 
@@ -36,7 +37,8 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     prompt_tokens INTEGER,
     completion_tokens INTEGER,
     seconds REAL,
-    created_at REAL NOT NULL
+    created_at REAL NOT NULL,
+    reasoning TEXT
 );
 CREATE INDEX IF NOT EXISTS llm_stage_model ON llm_calls (stage, model);
 CREATE TABLE IF NOT EXISTS tool_calls (
@@ -73,6 +75,9 @@ class Cache:
         self._db = sqlite3.connect(self.path, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.executescript(_SCHEMA)
+        cols = {r[1] for r in self._db.execute("PRAGMA table_info(llm_calls)")}
+        if "reasoning" not in cols:                      # cache made before thinking was stored
+            self._db.execute("ALTER TABLE llm_calls ADD COLUMN reasoning TEXT")
         self._db.commit()
 
     # ---- LLM calls -------------------------------------------------------------------------
@@ -89,21 +94,21 @@ class Cache:
     def put_llm(self, key: str, *, stage: str, model: str, payload: dict,
                 raw_output: str | None, parsed, valid: bool, error: str | None,
                 attempts: int, prompt_tokens: int | None, completion_tokens: int | None,
-                seconds: float | None) -> None:
+                seconds: float | None, reasoning: str | None = None) -> None:
         with self._lock:
             self._db.execute(
-                "INSERT OR REPLACE INTO llm_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO llm_calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (key, stage, model, canonical(payload), raw_output,
                  None if parsed is None else canonical(parsed), int(valid), error, attempts,
-                 prompt_tokens, completion_tokens, seconds, time.time()))
+                 prompt_tokens, completion_tokens, seconds, time.time(), reasoning))
             self._db.commit()
 
-    def llm_outputs(self) -> list[tuple[str, str, str | None]]:
-        """(stage, tweet, raw model output) of every cached call, oldest first."""
+    def llm_outputs(self) -> list[tuple[str, str, str | None, str | None]]:
+        """(stage, tweet, raw model output, thinking text) of every cached call, oldest first."""
         with self._lock:
-            rows = self._db.execute(
-                "SELECT stage, payload_json, raw_output FROM llm_calls ORDER BY created_at").fetchall()
-        return [(r[0], json.loads(r[1]).get("tweet", ""), r[2]) for r in rows]
+            rows = self._db.execute("SELECT stage, payload_json, raw_output, reasoning FROM llm_calls "
+                                    "ORDER BY created_at").fetchall()
+        return [(r[0], json.loads(r[1]).get("tweet", ""), r[2], r[3]) for r in rows]
 
     def llm_stats(self, stage: str | None = None) -> list[dict]:
         """Calls, invalid-JSON rate and mean seconds per (stage, model)."""

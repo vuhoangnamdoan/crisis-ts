@@ -23,7 +23,9 @@ from .conftest import BBOX
 PROFILES = {"e1": {"hazard": "Hurricane", "include": True, "countries": ["US"], "start": "2018-09-10",
                    "end": "2018-09-20", "bbox": BBOX}}
 MODEL = "Qwen/Qwen3.5-9B"
-CONFIG = {"base_url": "http://x/v1", "temperature": 0, "seed": 0, "thinking": False, "max_retries": 1,
+CONFIG = {"base_url": "http://x/v1", "max_retries": 1,
+          "sampling": {"no_thinking": {"temperature": 0, "seed": 0}, "thinking": {"temperature": 0.6, "seed": 0}},
+          "thinking": {s: False for s in ("reader", "resolver", "resolver_tie")},
           "models": {s: MODEL for s in ("reader", "resolver", "resolver_tie")}}
 CREATED = "Tue Sep 11 11:16:30 +0000 2018"
 T1 = "Flooding in Florence, South Carolina tonight"
@@ -117,6 +119,13 @@ def by_tweet(ctx, stage):
 
 
 # ---- reader -------------------------------------------------------------------------------------
+def test_recall_counts():
+    gold = [{"text": "Bladen County", "type": "County"}, {"text": "North Carolina", "type": "State"},
+            {"text": "Knoxville", "type": "City/town"}]
+    ms = [Mention("#BladenCounty", 0, 13, "county", "event_site"), Mention("North Carolina", 14, 28, "large", "x")]
+    assert R.recall_counts(gold, ms) == {"gold": 3, "gold_found": 2, "gold_local": 2, "gold_local_found": 1}
+
+
 def test_locate_offsets():
     text = "Florence hits Florence County; florence"
     assert R.locate(text, ["Florence", "Florence County", "FLORENCE", "Tampa"]) == [

@@ -8,8 +8,11 @@ from geoalign.llm import LLM, parse_json
 
 SCHEMA = {"type": "object", "properties": {"chosen_id": {"type": ["string", "null"]}},
           "required": ["chosen_id"], "additionalProperties": False}
-CONFIG = {"base_url": "http://h:8000/v1", "temperature": 0, "seed": 0, "thinking": False, "max_retries": 1,
-          "models": {"resolver": "m1", "reader": "m2"}}
+SAMPLING = {"no_thinking": {"temperature": 0, "seed": 0},
+            "thinking": {"temperature": 0.6, "top_p": 0.95, "seed": 0, "max_tokens": 100}}
+CONFIG = {"base_url": "http://h:8000/v1", "max_retries": 1, "sampling": SAMPLING,
+          "thinking": {"resolver": False, "reader": False, "resolver_tie": True},
+          "models": {"resolver": "m1", "reader": "m2", "resolver_tie": "m1"}}
 OPTS = {"temperature": 0, "seed": 0, "thinking": False}
 MSGS = [{"role": "user", "content": "pick"}]
 PAYLOAD = {"mention": "Florence", "candidates": ["1", "2"]}
@@ -107,8 +110,9 @@ def test_http_body_for_vllm(monkeypatch):
     monkeypatch.setattr(llm_mod.requests, "post", post)
     out = llm_mod.http_transport("http://h:8000/v1/")({"model": "m1", "stage": "s", "messages": MSGS,
                                                        "schema": SCHEMA, "options": OPTS})
-    assert out == ("{}", 3, None) and sent["url"] == "http://h:8000/v1/chat/completions"
+    assert out == ("{}", 3, None, None) and sent["url"] == "http://h:8000/v1/chat/completions"
     assert sent["body"]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert sent["body"]["temperature"] == 0 and "thinking" not in sent["body"]
     assert sent["body"]["response_format"]["json_schema"]["schema"] == SCHEMA
 
 
@@ -128,3 +132,32 @@ def test_health_check(monkeypatch, cache):
     monkeypatch.setattr(llm_mod.requests, "get", down)
     with pytest.raises(RuntimeError, match="not reachable"):
         llm.health_check(["m1"])
+
+
+def test_thinking_step_uses_thinking_settings_and_stores_reasoning(cache):
+    class T:
+        def __init__(self): self.requests = []
+        def __call__(self, req):
+            self.requests.append(req)
+            return '{"chosen_id": "1"}', 5, 50, "Wilmington NC fits the other places."
+    t = T()
+    llm = LLM(cache, CONFIG, t)
+    r = llm.call("resolver_tie", PAYLOAD, MSGS, SCHEMA)
+    assert r.valid and t.requests[0]["options"] == dict(SAMPLING["thinking"], thinking=True)
+    assert cache.llm_outputs()[-1][3] == "Wilmington NC fits the other places."
+    assert llm.options_for("reader") == dict(SAMPLING["no_thinking"], thinking=False)
+
+
+def test_http_body_sends_thinking_settings(monkeypatch):
+    sent = {}
+
+    class R:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return {"choices": [{"message": {"content": "{}", "reasoning": "because"}}], "usage": {}}
+
+    monkeypatch.setattr(llm_mod.requests, "post", lambda url, json=None, timeout=None: sent.update(body=json) or R())
+    out = llm_mod.http_transport("http://h/v1")({"model": "m1", "stage": "s", "messages": MSGS, "schema": SCHEMA,
+                                                 "options": dict(SAMPLING["thinking"], thinking=True)})
+    assert out[3] == "because" and sent["body"]["chat_template_kwargs"] == {"enable_thinking": True}
+    assert sent["body"]["top_p"] == 0.95 and sent["body"]["max_tokens"] == 100

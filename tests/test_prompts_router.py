@@ -96,3 +96,7 @@ def test_route_abstain_sends_nothing():
 def test_route_out_of_window():
     out = route(ReaderOutput("1", [Mention("Florence", 0, 8, "local", "event_site")]), in_window=False)
     assert out.tweet_reason == "out_of_window" and out.path1 == []
+
+
+def test_tie_schema_reason_first():
+    assert list(llm.schema("resolver_tie")["properties"]) == ["reason", "chosen_id"]

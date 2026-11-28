@@ -1,6 +1,8 @@
 # Large or machine-specific files: never commit.
 # raw/: GeoNames dumps, geoBoundaries layers, gazetteer.sqlite (1.2 GB); rebuild with scripts/build_gazetteer.py
 raw/
+# dataset/: tweet text (HumAID), copied to each machine by hand, not shared through git
+dataset/
 # outputs/: run results, LLM cache, shapes
 outputs/
 __pycache__/

@@ -10,8 +10,8 @@ Candidates (id | name | feature | admin chain | population | inside event box | 
 $candidate_table
 
 RULES
+First write reason (at most 25 words): which candidate fits the tweet and why. Then choose, following the reason.
 1. Choose an id from the table only. If none fits, or two or more fit equally well, return null.
 2. Prefer the feature that matches the level: a town or local feature for local, a county or district for county.
 3. Prefer the candidate that agrees with the other places in the tweet.
 4. Do not choose by population alone. Do not write coordinates.
-5. Give a reason of at most 25 words.

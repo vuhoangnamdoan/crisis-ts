@@ -5,15 +5,44 @@ overlap, case-insensitive) and sets the offsets; a text not found in the tweet i
 (``hallucinated_mention``). A qualifier (the larger place that only locates a mention, e.g. "South
 Carolina" in "Florence, South Carolina") must also be in the tweet, else it is cleared
 (``hallucinated_qualifier``). An output that fails the schema twice becomes an abstain with valid=False.
+
+Recall check: the corpus has HumAID place labels (``location_mentions``). The run counts how many of them
+the Reader also found (``gold_*``), all labels and the labels below state level (``gold_local_*``). A label
+counts as found when it and a Reader mention contain one another, ignoring case, spaces and "#".
 """
 
 from __future__ import annotations
+
+import re
 
 from .. import llm
 from ..records import LEVELS, ROLES, Mention, ReaderOutput
 from . import new_counts, pending_by_event, upstream
 
 STAGE = "reader"
+LARGE_TYPES = {"State", "Country", "Continent", "Other locations"}      # HumAID label types above county
+_NON_ALNUM = re.compile(r"[^a-z0-9]")
+
+
+def _key(text: str) -> str:
+    return _NON_ALNUM.sub("", text.lower())
+
+
+def recall_counts(gold: list[dict], mentions: list[Mention]) -> dict:
+    """How many HumAID labels the Reader found: gold, gold_found, gold_local, gold_local_found."""
+    found_keys = [k for k in (_key(m.text) for m in mentions) if len(k) >= 3]
+    out = {"gold": 0, "gold_found": 0, "gold_local": 0, "gold_local_found": 0}
+    for g in gold:
+        k = _key(g.get("text", ""))
+        if len(k) < 3:
+            continue
+        hit = any(k in f or f in k for f in found_keys)
+        local = g.get("type") not in LARGE_TYPES
+        out["gold"] += 1
+        out["gold_found"] += hit
+        out["gold_local"] += local
+        out["gold_local_found"] += hit and local
+    return out
 
 
 def locate(text: str, mentions: list[str]) -> list[tuple[int, int] | None]:
@@ -85,4 +114,10 @@ def run(ctx, tweets) -> dict:
             counts["invalid_output"] += int(not out.valid)
             counts["hallucinated_mention"] += sum(d["reason"] == "hallucinated_mention" for d in out.dropped)
             counts["cached"] += int(res.cached)
+            for k, v in recall_counts(t.location_mentions, out.mentions).items():
+                counts[k] += v
+    if counts["gold"]:
+        counts["recall"] = round(counts["gold_found"] / counts["gold"], 3)
+    if counts["gold_local"]:
+        counts["recall_local"] = round(counts["gold_local_found"] / counts["gold_local"], 3)
     return dict(counts)

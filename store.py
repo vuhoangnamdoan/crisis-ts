@@ -16,7 +16,7 @@ import yaml
 from .records import Tweet, to_dict
 
 PKG_DIR = Path(__file__).resolve().parent
-CORPUS_DIR = PKG_DIR / "data/corpus"      # <event>/{train,dev}.jsonl, copied from the CrisisTS English corpus
+CORPUS_DIR = PKG_DIR / "dataset/humAID"     # <event>/{train,dev}.jsonl (HumAID English tweets used by CrisisTS)
 CONFIG_DIR = PKG_DIR / "config"
 OUTPUTS_DIR = PKG_DIR / "outputs"
 CORPUS_FILES = ("train", "dev")

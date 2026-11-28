@@ -4,9 +4,13 @@ Prompts: ``prompts/preamble.txt`` is the system message, ``prompts/<stage>.txt``
 ``$name`` fields filled with ``string.Template.substitute``: a missing field raises, so a prompt is never
 sent with a blank. A literal dollar sign is written ``$$``.
 
-Call: cache lookup -> model call (temperature 0, JSON schema enforced by vLLM) -> parse -> validate against
-the schema -> one retry with the error message if invalid -> store in the cache. The cache key is
-(stage, model, options, rendered messages), so editing a prompt simply makes new calls.
+Call: cache lookup -> model call (JSON schema enforced by vLLM) -> parse -> validate against the schema ->
+one retry with the error message if invalid -> store in the cache. The cache key is
+(stage, model, options, rendered messages), so editing a prompt or a setting simply makes new calls.
+
+Thinking (models.yaml ``thinking``, per step): when on, Qwen reasons before it answers. vLLM must run with
+``--reasoning-parser qwen3``: it then returns the thinking separately and applies the JSON schema only to
+the answer. The thinking text is stored in the cache next to the answer.
 """
 
 from __future__ import annotations
@@ -31,8 +35,8 @@ SCHEMAS_DIR = PKG_DIR / "schemas"
 _FENCE_RE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$")
 
 # A transport takes the request (model, stage, messages, schema, options) and returns
-# (content, prompt_tokens, completion_tokens).
-Transport = Callable[[dict], tuple[str, int | None, int | None]]
+# (content, prompt_tokens, completion_tokens) or (content, prompt_tokens, completion_tokens, thinking text).
+Transport = Callable[[dict], tuple]
 
 
 # ---- prompts and schemas ---------------------------------------------------------------------
@@ -82,15 +86,17 @@ def http_transport(base_url: str, timeout_s: float = 300, retries: int = 3) -> T
     url = base_url.rstrip("/") + "/chat/completions"
 
     def send(req: dict):
-        opts = req["options"]
-        body = {"model": req["model"], "messages": req["messages"],
-                "temperature": opts["temperature"], "seed": opts["seed"],
+        opts = dict(req["options"])
+        thinking = bool(opts.pop("thinking"))
+        body = {"model": req["model"], "messages": req["messages"], **opts,     # sampling settings
                 "response_format": {"type": "json_schema",
                                     "json_schema": {"name": req["stage"], "schema": req["schema"], "strict": True}},
-                "chat_template_kwargs": {"enable_thinking": bool(opts["thinking"])}}
+                "chat_template_kwargs": {"enable_thinking": thinking}}
         j = _post_with_retry(url, body, timeout_s, retries)
         usage = j.get("usage") or {}
-        return j["choices"][0]["message"]["content"], usage.get("prompt_tokens"), usage.get("completion_tokens")
+        msg = j["choices"][0]["message"]
+        reasoning = msg.get("reasoning") or msg.get("reasoning_content")     # field name differs by vLLM version
+        return msg["content"], usage.get("prompt_tokens"), usage.get("completion_tokens"), reasoning
     return send
 
 
@@ -115,11 +121,15 @@ class LLM:
         self.config = config or load_config("models.yaml")
         self.cache = cache or Cache()
         self.transport = transport or http_transport(self.config["base_url"], self.config.get("timeout_s", 300))
-        self.options = {"temperature": self.config.get("temperature", 0), "seed": self.config.get("seed", 0),
-                        "thinking": bool(self.config.get("thinking", False))}
+        self._warned_no_reasoning = False
 
     def model_for(self, stage: str) -> str:
         return self.config["models"][stage]
+
+    def options_for(self, stage: str) -> dict:
+        """Sampling settings of a step: the thinking or no_thinking set of models.yaml, plus the switch."""
+        thinking = bool(self.config["thinking"][stage])
+        return {**self.config["sampling"]["thinking" if thinking else "no_thinking"], "thinking": thinking}
 
     def health_check(self, models: list[str]) -> None:
         """Fail fast if the server is down or does not serve one of ``models``."""
@@ -138,7 +148,8 @@ class LLM:
     def call(self, stage: str, payload: dict, messages: list[dict], schema: dict) -> LLMResult:
         """Run one stage call. ``payload`` is the input the prompt was rendered from (kept for the audit log)."""
         model = self.model_for(stage)
-        key = llm_key(stage, model, self.options, messages)
+        options = self.options_for(stage)
+        key = llm_key(stage, model, options, messages)
         hit = self.cache.get_llm(key)
         if hit is not None:
             return LLMResult(hit["parsed"], hit["valid"], hit["raw_output"], True, hit["attempts"],
@@ -147,13 +158,18 @@ class LLM:
         validator = jsonschema.Draft202012Validator(schema)
         max_attempts = 1 + int(self.config.get("max_retries", 1))
         msgs = list(messages)
-        raw = parsed = error = None
+        raw = parsed = error = reasoning = None
         p_tok = c_tok = 0
         t0 = time.perf_counter()
         attempts = 0
         for attempts in range(1, max_attempts + 1):
-            raw, pt, ct = self.transport({"model": model, "stage": stage, "messages": msgs,
-                                          "schema": schema, "options": self.options})
+            raw, pt, ct, *rest = self.transport({"model": model, "stage": stage, "messages": msgs,
+                                                 "schema": schema, "options": options})
+            reasoning = rest[0] if rest else None
+            if options["thinking"] and not reasoning and not self._warned_no_reasoning:
+                self._warned_no_reasoning = True
+                print(f"WARNING: thinking is on for {stage} but vLLM returned no thinking text. "
+                      "Start vLLM with --reasoning-parser qwen3.")
             p_tok += pt or 0
             c_tok += ct or 0
             try:
@@ -174,5 +190,5 @@ class LLM:
         valid = parsed is not None
         self.cache.put_llm(key, stage=stage, model=model, payload=payload, raw_output=raw, parsed=parsed,
                            valid=valid, error=error, attempts=attempts, prompt_tokens=p_tok or None,
-                           completion_tokens=c_tok or None, seconds=seconds)
+                           completion_tokens=c_tok or None, seconds=seconds, reasoning=reasoning)
         return LLMResult(parsed, valid, raw, False, attempts, p_tok or None, c_tok or None, seconds, error, model)

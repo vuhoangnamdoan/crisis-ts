@@ -1,9 +1,9 @@
 {
   "type": "object",
   "properties": {
-    "chosen_id": {"type": ["string", "null"]},
-    "reason": {"type": "string", "maxLength": 200}
+    "reason": {"type": "string", "maxLength": 200},
+    "chosen_id": {"type": ["string", "null"]}
   },
-  "required": ["chosen_id", "reason"],
+  "required": ["reason", "chosen_id"],
   "additionalProperties": false
 }
