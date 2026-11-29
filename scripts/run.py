@@ -3,6 +3,9 @@
     python geoalign/scripts/run.py --limit 20 --until sites     # smoke test: 20 tweets per event, no weather
     python geoalign/scripts/run.py --until sites                # every tweet, no weather
     python geoalign/scripts/run.py                              # every tweet, + weather and link
+    python geoalign/scripts/weather.py                          # later: weather + link from saved sites
+
+To add the weather later from saved sites, without any LLM step: python geoalign/scripts/weather.py
 
 --limit N   first N tweets of each included event (default: all)
 --until S   last stage to run (default: link)
@@ -34,21 +37,6 @@ RUN = "main"                                                         # output fo
 LLM_STEP = {"reader": "reader", "resolver": "resolver", "lookup": "resolver_tie"}   # stage -> model entry
 
 
-class Tee:
-    """Write to the screen and to run.log at the same time."""
-
-    def __init__(self, stream, log):
-        self.stream, self.log = stream, log
-
-    def write(self, s):
-        self.stream.write(s)
-        self.log.write(s)
-        self.log.flush()
-
-    def flush(self):
-        self.stream.flush()
-
-
 def write_llm_outputs(cache: Cache, path: Path) -> None:
     with open(path, "w") as fh:
         for stage, tweet, raw, thinking in cache.llm_outputs():
@@ -65,19 +53,19 @@ def main():
     args = ap.parse_args()
 
     out_dir = run_root(RUN)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    log = open(out_dir / "run.log", "a")
-    sys.stdout, sys.stderr = Tee(sys.stdout, log), Tee(sys.stderr, log)
+    pipeline.log_to(out_dir / "run.log")
 
     stages = pipeline.ORDER[: pipeline.ORDER.index(args.until) + 1]
     tweets = [t for e in included_events() for t in load_tweets([e])[: args.limit]]
     print(f"\n=== {datetime.now():%Y-%m-%d %H:%M}  tweets={len(tweets)}  limit={args.limit}  stages={stages}")
 
     cache = Cache()
-    llm = LLM(cache) if LLM_STEP.keys() & set(stages) else None
-    ctx = pipeline.Context(run=RUN, cache=cache, llm=llm)
-    if llm is not None:
-        llm.health_check(sorted({llm.model_for(LLM_STEP[s]) for s in stages if s in LLM_STEP}))
+    ctx = pipeline.Context(run=RUN, cache=cache, llm=None)
+    llm_stages = [s for s in stages if s in LLM_STEP and ctx.store(s).pending(tweets)]
+    llm = None
+    if llm_stages:                                       # vLLM is needed only if an LLM step has work left
+        llm = ctx.llm = LLM(cache)
+        llm.health_check(sorted({llm.model_for(LLM_STEP[s]) for s in llm_stages}))
     if {"resolver", "lookup", "sites"} & set(stages):
         from geoalign.tools.boundaries import Boundaries
         from geoalign.tools.gazetteer import Gazetteer

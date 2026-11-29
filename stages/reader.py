@@ -17,7 +17,7 @@ import re
 
 from .. import llm
 from ..records import LEVELS, ROLES, Mention, ReaderOutput
-from . import new_counts, pending_by_event, upstream
+from . import in_parallel, new_counts, pending_by_event, upstream
 
 STAGE = "reader"
 LARGE_TYPES = {"State", "Country", "Continent", "Other locations"}      # HumAID label types above county
@@ -97,16 +97,25 @@ def run(ctx, tweets) -> dict:
     sch = llm.schema(STAGE)
     for event, items in pending_by_event(ctx, STAGE, tweets).items():
         summary = ctx.event_summary(event)
+        todo = []
         for t in items:
             if not norm[t.tweet_id].in_window:          # input filter: no model call
                 store.append(event, [ReaderOutput(t.tweet_id, abstain=True,
                                                   dropped=[{"text": "", "reason": "out_of_window"}])])
                 counts["out_of_window"] += 1
-                continue
+            else:
+                todo.append(t)
+
+        def read(t):
             clean = norm[t.tweet_id].clean_text
             payload = {"tweet": clean, "event_summary": summary}
-            res = ctx.llm.call(STAGE, payload, llm.render(STAGE, **payload), sch)
-            out = build_output(t.tweet_id, clean, res.data)
+            return ctx.llm.call(STAGE, payload, llm.render(STAGE, **payload), sch)
+
+        for t, res in in_parallel(ctx, todo, read):
+            if res.no_reply:                            # not written: the next run sends it again
+                counts["no_reply"] += 1
+                continue
+            out = build_output(t.tweet_id, norm[t.tweet_id].clean_text, res.data)
             out.model, out.cached = res.model, res.cached
             store.append(event, [out])
             counts["tweets"] += 1

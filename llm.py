@@ -18,6 +18,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import threading
 import time
 from dataclasses import dataclass
 from functools import lru_cache
@@ -32,6 +33,7 @@ from .store import PKG_DIR, load_config
 
 PROMPTS_DIR = PKG_DIR / "prompts"
 SCHEMAS_DIR = PKG_DIR / "schemas"
+PROGRESS_EVERY = 100        # print a progress line every N new model calls of a step
 _FENCE_RE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$")
 
 # A transport takes the request (model, stage, messages, schema, options) and returns
@@ -113,6 +115,7 @@ class LLMResult:
     seconds: float | None
     error: str | None
     model: str
+    no_reply: bool = False     # the server gave no answer (timeout, connection): not cached, try again later
 
 
 class LLM:
@@ -122,6 +125,9 @@ class LLM:
         self.cache = cache or Cache()
         self.transport = transport or http_transport(self.config["base_url"], self.config.get("timeout_s", 300))
         self._warned_no_reasoning = False
+        self._new_calls: dict[str, int] = {}             # model calls made in this run, per step
+        self._t0 = time.perf_counter()
+        self._lock = threading.Lock()                   # calls may come from several threads
 
     def model_for(self, stage: str) -> str:
         return self.config["models"][stage]
@@ -163,8 +169,14 @@ class LLM:
         t0 = time.perf_counter()
         attempts = 0
         for attempts in range(1, max_attempts + 1):
-            raw, pt, ct, *rest = self.transport({"model": model, "stage": stage, "messages": msgs,
-                                                 "schema": schema, "options": options})
+            try:
+                raw, pt, ct, *rest = self.transport({"model": model, "stage": stage, "messages": msgs,
+                                                     "schema": schema, "options": options})
+            except requests.RequestException as exc:      # after the transport's own retries
+                print(f"WARNING: no reply from vLLM for one {stage} call, skipped for this run: {exc}",
+                      flush=True)
+                return LLMResult(None, False, None, False, attempts, p_tok or None, c_tok or None,
+                                 time.perf_counter() - t0, f"no reply: {exc}", model, no_reply=True)
             reasoning = rest[0] if rest else None
             if options["thinking"] and not reasoning and not self._warned_no_reasoning:
                 self._warned_no_reasoning = True
@@ -188,6 +200,11 @@ class LLM:
             ]
         seconds = time.perf_counter() - t0
         valid = parsed is not None
+        with self._lock:
+            n = self._new_calls[stage] = self._new_calls.get(stage, 0) + 1
+        if n % PROGRESS_EVERY == 0:
+            print(f"  [{stage}] {n} model calls, {(time.perf_counter() - self._t0) / 3600:.1f} h since start",
+                  flush=True)
         self.cache.put_llm(key, stage=stage, model=model, payload=payload, raw_output=raw, parsed=parsed,
                            valid=valid, error=error, attempts=attempts, prompt_tokens=p_tok or None,
                            completion_tokens=c_tok or None, seconds=seconds, reasoning=reasoning)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from ..records import LookupOutput, Normalized, ReaderOutput, ResolverOutput, RouterOutput, from_dict
 
@@ -26,3 +27,21 @@ def pending_by_event(ctx, stage: str, tweets) -> dict[str, list]:
 
 def new_counts() -> Counter:
     return Counter()
+
+
+def in_parallel(ctx, items, fn):
+    """Yield ``(item, fn(item))`` as each one finishes, with up to models.yaml ``parallel`` model calls at
+    once (vLLM processes them together on the GPU). Results come back in finishing order; the caller
+    writes them, so only one thread touches the output files. On an error, queued items are cancelled."""
+    n = int(ctx.llm.config.get("parallel", 1)) if ctx.llm is not None else 1
+    if n <= 1:
+        for it in items:
+            yield it, fn(it)
+        return
+    pool = ThreadPoolExecutor(max_workers=n)
+    try:
+        futures = {pool.submit(fn, it): it for it in items}
+        for f in as_completed(futures):
+            yield futures[f], f.result()
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)

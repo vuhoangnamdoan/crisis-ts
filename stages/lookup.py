@@ -36,6 +36,8 @@ def tie_call(ctx, event: str, r: Resolution, mention: str, level: str, rows: lis
     sch = llm.schema(TIE_STAGE)
     sch["properties"]["chosen_id"] = {"enum": ids + [None]}
     res = ctx.llm.call(TIE_STAGE, payload, llm.render(TIE_STAGE, **payload), sch)
+    if res.no_reply:
+        return LookupResult(r.mention_idx, "no_reply", len(rows))
     out = LookupResult(r.mention_idx, "tie_invalid", len(rows), rows=rows, model=res.model, cached=res.cached)
     if not res.valid or (res.data["chosen_id"] is not None and res.data["chosen_id"] not in ids):
         out.tie_reason = res.error or "id not in table"
@@ -83,5 +85,7 @@ def run(ctx, tweets) -> dict:
                 out.results.append(res)
                 counts[res.status] += 1
                 counts["level_relaxed"] += int(res.level_relaxed)
+            if any(x.status == "no_reply" for x in out.results):
+                continue                                # not written: the next run tries this tweet again
             store.append(event, [out])
     return dict(counts)

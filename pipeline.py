@@ -77,22 +77,29 @@ def stage_module(name: str):
             "lookup": lookup, "sites": sites, "weather": weather, "link": link}[name]
 
 
-def check_ready(ctx: Context, name: str, tweets: list[Tweet]) -> None:
-    """Raise before any work if a profile field is missing or an upstream stage is incomplete."""
+def check_ready(ctx: Context, name: str, tweets: list[Tweet]) -> list[Tweet]:
+    """The tweets every upstream stage has written. Raise before any work if a profile field is missing,
+    or if an upstream stage has none of them (it was not run). Tweets missing upstream for another reason
+    (vLLM gave no reply) are held back: the next run writes them upstream, then here."""
     events = sorted({t.event for t in tweets})
     if name in PROFILE_FIELDS:
         require_profile_fields(events, PROFILE_FIELDS[name], ctx.profiles)
+    ready = tweets
     for up in DEPENDS[name]:
-        st = ctx.store(up)
-        missing = [t.tweet_id for t in st.pending(tweets)]
-        if missing:
+        missing = {t.tweet_id for t in ctx.store(up).pending(tweets)}
+        if missing and len(missing) == len(tweets):
             raise RuntimeError(f"stage {name!r} needs {up!r} for {len(missing)} tweets "
-                               f"(first: {missing[:5]}); run {up!r} first")
+                               f"(first: {sorted(missing)[:5]}); run {up!r} first")
+        ready = [t for t in ready if t.tweet_id not in missing]
+    return ready
 
 
 def run_stage(ctx: Context, name: str, tweets: list[Tweet]) -> dict:
-    check_ready(ctx, name, tweets)
-    return stage_module(name).run(ctx, tweets)
+    ready = check_ready(ctx, name, tweets)
+    counts = stage_module(name).run(ctx, ready)
+    if len(ready) < len(tweets):
+        counts["held_back"] = len(tweets) - len(ready)      # not written upstream yet: next run
+    return counts
 
 
 def run_until(ctx: Context, last: str, tweets: list[Tweet]) -> dict[str, dict]:
@@ -100,3 +107,25 @@ def run_until(ctx: Context, last: str, tweets: list[Tweet]) -> dict[str, dict]:
     for name in ORDER[: ORDER.index(last) + 1]:
         out[name] = run_stage(ctx, name, tweets)
     return out
+
+
+class _Tee:
+    def __init__(self, stream, log):
+        self.stream, self.log = stream, log
+
+    def write(self, s):
+        self.stream.write(s)
+        self.log.write(s)
+        self.log.flush()
+
+    def flush(self):
+        self.stream.flush()
+
+
+def log_to(path) -> None:
+    """From now on, everything printed (errors included) also goes to ``path`` (appended)."""
+    import sys
+    from pathlib import Path
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    log = open(path, "a")
+    sys.stdout, sys.stderr = _Tee(sys.stdout, log), _Tee(sys.stderr, log)

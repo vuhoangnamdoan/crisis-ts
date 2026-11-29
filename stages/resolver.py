@@ -17,7 +17,7 @@ import re
 
 from .. import llm
 from ..records import BASES, ReaderOutput, Resolution, ResolverOutput
-from . import new_counts, pending_by_event, upstream
+from . import in_parallel, new_counts, pending_by_event, upstream
 
 STAGE = "resolver"
 _WS = re.compile(r"\s+")
@@ -88,12 +88,15 @@ def parse(data: dict | None, resolve_idx: list[int], clean: str,
     return out
 
 
-def resolve_tweet(ctx, event: str, rd: ReaderOutput, resolve_idx: list[int], clean: str) -> ResolverOutput:
+def resolve_tweet(ctx, event: str, rd: ReaderOutput, resolve_idx: list[int], clean: str) -> ResolverOutput | None:
+    """None when vLLM gave no reply (the tweet is not written, so the next run sends it again)."""
     countries = [c.upper() for c in ctx.profiles[event]["countries"]]
     divisions = admin1_by_country(ctx.gazetteer, countries)
     payload = {"tweet": clean, "event_summary": ctx.event_summary(event), "mention_table": mention_table(rd),
                "resolve_idx": ", ".join(map(str, resolve_idx)), "admin1_list": admin1_list(ctx.gazetteer, divisions)}
     res = ctx.llm.call(STAGE, payload, llm.render(STAGE, **payload), build_schema(resolve_idx, divisions))
+    if res.no_reply:
+        return None
     return ResolverOutput(rd.tweet_id, parse(res.data if res.valid else None, resolve_idx, clean, divisions),
                           res.valid, res.model, res.cached)
 
@@ -105,14 +108,24 @@ def run(ctx, tweets) -> dict:
     routers = upstream(ctx, "router", tweets)
     store = ctx.store(STAGE)
     for event, items in pending_by_event(ctx, STAGE, tweets).items():
+        todo = []
         for t in items:
             rt = routers[t.tweet_id]
             idx = [p["mention_idx"] for p in rt.path1]
             if rt.tweet_reason or not idx:
                 store.append(event, [ResolverOutput(t.tweet_id)])
                 counts["no_call"] += 1
+            else:
+                todo.append((t, idx))
+
+        def resolve(item):
+            t, idx = item
+            return resolve_tweet(ctx, event, readers[t.tweet_id], idx, norm[t.tweet_id].clean_text)
+
+        for (t, _idx), out in in_parallel(ctx, todo, resolve):
+            if out is None:
+                counts["no_reply"] += 1
                 continue
-            out = resolve_tweet(ctx, event, readers[t.tweet_id], idx, norm[t.tweet_id].clean_text)
             store.append(event, [out])
             counts["calls"] += 1
             counts["invalid_output"] += int(not out.valid)

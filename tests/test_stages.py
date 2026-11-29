@@ -7,6 +7,7 @@ import re
 import pytest
 
 from geoalign import pipeline
+from geoalign.cache import Cache
 from geoalign.geo import era5_cell
 from geoalign.llm import LLM
 from geoalign.stages.normalize import TWITTER_EPOCH_MS
@@ -296,3 +297,70 @@ def test_site_outside_event_box_dropped(ctx):
     pipeline.run_until(ctx, "sites", tweets())
     s1 = by_tweet(ctx, "sites")[tweets()[0].tweet_id]
     assert s1["status"] == "dropped" and s1["reasons"][0]["code"] == "outside_box"
+
+
+def test_parallel_calls_give_the_same_results(ctx, tmp_path):
+    tw = tweets()
+    pipeline.run_until(ctx, "sites", tw)
+    llm4 = LLM(Cache(tmp_path / "c4.sqlite"), dict(CONFIG, parallel=4), FakeModel())
+    ctx4 = pipeline.Context(run="p4", cache=llm4.cache, llm=llm4, gazetteer=ctx.gazetteer,
+                            boundaries=ctx.boundaries, thresholds=ctx.thresholds, profiles=PROFILES,
+                            root=tmp_path / "run4")
+    pipeline.run_until(ctx4, "sites", tw)
+    for stage in ("reader", "resolver", "sites"):
+        def key(r):
+            return r["tweet_id"]
+        strip = lambda rows: sorted(({k: v for k, v in r.items() if k != "cached"} for r in rows), key=key)  # noqa: E731
+        assert strip(ctx4.store(stage).read("e1")) == strip(ctx.store(stage).read("e1"))
+
+
+def test_in_parallel_raises_and_stops():
+    from geoalign.stages import in_parallel
+
+    class C:
+        llm = type("L", (), {"config": {"parallel": 3}})()
+
+    def fn(i):
+        if i == 2:
+            raise ValueError("boom")
+        return i
+    with pytest.raises(ValueError, match="boom"):
+        list(in_parallel(C(), range(50), fn))
+
+
+def test_no_reply_is_skipped_then_done_next_run(ctx, tmp_path):
+    import requests
+
+    class Flaky(FakeModel):                 # no reply for T1's Reader call and T2's Resolver call
+        down = True
+
+        def __call__(self, req):
+            user = req["messages"][-1]["content"]
+            if self.down and ((req["stage"] == "reader" and T1 in user) or
+                              (req["stage"] == "resolver" and T2 in user)):
+                raise requests.Timeout("read timed out")
+            return super().__call__(req)
+
+    flaky = Flaky()
+    ctx.llm.transport = flaky
+    tw = tweets()
+    counts = pipeline.run_until(ctx, "sites", tw)
+    assert counts["reader"]["no_reply"] == 1 and counts["resolver"]["no_reply"] == 1
+    assert counts["router"]["held_back"] == 1 and counts["sites"]["held_back"] == 2
+    assert tw[0].tweet_id not in by_tweet(ctx, "reader") and tw[1].tweet_id not in by_tweet(ctx, "resolver")
+    assert tw[1].tweet_id not in by_tweet(ctx, "sites")
+
+    flaky.down = False                      # next run: only the two skipped calls go to the model
+    n = len(flaky.requests)
+    counts = pipeline.run_until(ctx, "sites", tw)
+    assert all("held_back" not in c and "no_reply" not in c for c in counts.values())
+    assert len(flaky.requests) - n == 3     # T1 Reader, T1 Resolver, T2 Resolver
+
+    clean = LLM(Cache(tmp_path / "c5.sqlite"), CONFIG, FakeModel())
+    ctx5 = pipeline.Context(run="c5", cache=clean.cache, llm=clean, gazetteer=ctx.gazetteer,
+                            boundaries=ctx.boundaries, thresholds=ctx.thresholds, profiles=PROFILES,
+                            root=tmp_path / "run5")
+    pipeline.run_until(ctx5, "sites", tw)
+    strip = lambda rows: sorted(({k: v for k, v in r.items() if k != "cached"} for r in rows),  # noqa: E731
+                                key=lambda r: r["tweet_id"])
+    assert strip(ctx.store("sites").read("e1")) == strip(ctx5.store("sites").read("e1"))
