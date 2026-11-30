@@ -1,4 +1,8 @@
-"""Stage registry and run context for Path 1 (normalize, reader, router, resolver, lookup, sites, weather, link).
+"""Stage registry and run context for Path 1.
+
+Stages, grouped into the 6 steps that ``scripts/run.py --stage N`` runs:
+  1 normalize, reader      2 router, gazetteer      3 resolver (picks a row; LLM only where needed)
+  4 sites                  5 weather (Earth Engine)  6 link
 
 A run is one folder ``outputs/runs/<run>/`` holding one store per stage. Each stage reads its upstream
 stores, processes only the tweets it has not written yet, and appends one record per tweet. So a stopped
@@ -16,23 +20,25 @@ from .llm import LLM
 from .records import Tweet
 from .store import StageStore, event_profiles, load_config, require_profile_fields, run_root
 
-ORDER = ["normalize", "reader", "router", "resolver", "lookup", "sites", "weather", "link"]
+ORDER = ["normalize", "reader", "router", "gazetteer", "resolver", "sites", "weather", "link"]
+STEPS = {1: ["normalize", "reader"], 2: ["router", "gazetteer"], 3: ["resolver"], 4: ["sites"],
+         5: ["weather"], 6: ["link"]}
 DEPENDS = {
     "normalize": [],
     "reader": ["normalize"],
     "router": ["normalize", "reader"],
-    "resolver": ["normalize", "reader", "router"],
-    "lookup": ["normalize", "reader", "router", "resolver"],
-    "sites": ["reader", "router", "resolver", "lookup"],
+    "gazetteer": ["reader", "router"],
+    "resolver": ["normalize", "reader", "router", "gazetteer"],
+    "sites": ["reader", "router", "resolver"],
     "weather": ["normalize", "sites"],
-    "link": ["normalize", "reader", "resolver", "lookup", "sites", "weather"],
+    "link": ["normalize", "reader", "resolver", "sites", "weather"],
 }
-LLM_STAGES = {"reader", "resolver", "lookup"}      # lookup calls the tie Resolver for ties only
+LLM_STAGES = {"reader", "resolver"}
 PROFILE_FIELDS = {
     "normalize": ["start", "end"],
     "reader": ["countries", "start", "end"],
-    "resolver": ["countries", "start", "end"],
-    "lookup": ["countries", "start", "end", "bbox"],
+    "gazetteer": ["countries", "bbox"],
+    "resolver": ["countries", "start", "end", "bbox"],
     "sites": ["hazard", "bbox"],
 }
 
@@ -72,9 +78,9 @@ class Context:
 
 
 def stage_module(name: str):
-    from .stages import link, lookup, normalize, reader, resolver, router, sites, weather
-    return {"normalize": normalize, "reader": reader, "router": router, "resolver": resolver,
-            "lookup": lookup, "sites": sites, "weather": weather, "link": link}[name]
+    from .stages import gazetteer, link, normalize, reader, resolver, router, sites, weather
+    return {"normalize": normalize, "reader": reader, "router": router, "gazetteer": gazetteer,
+            "resolver": resolver, "sites": sites, "weather": weather, "link": link}[name]
 
 
 def check_ready(ctx: Context, name: str, tweets: list[Tweet]) -> list[Tweet]:

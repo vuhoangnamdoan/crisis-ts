@@ -1,35 +1,31 @@
-"""Resolver: one LLM call per tweet. For each Path 1 mention it keeps or drops the place and, for a kept
-one, fills the fields the gazetteer lookup filters on (name, admin1, admin2, country) plus the basis,
-a quote and a reason.
+"""Resolver (stage 3): pick one gazetteer row per mention, from the candidates the gazetteer step (stage 2)
+listed. One LLM call per tweet, only for the mentions marked ``pick``, with no thinking. The Resolver does
+not decide whether a place is kept (the role group did that in stage 2); it only says which real place
+the tweet means, or null when no candidate fits.
 
-The model gives no drop label; its ``reason`` says why it kept or dropped a place. Code sets
-``drop_reason`` = ``by_model`` for a model drop, or the name of the check that failed:
-- one answer per mention to resolve (``missing_answer`` otherwise; extra or repeated idx are ignored);
-- a kept answer needs a name and a basis (``kept_without_fields``: the model said keep but left them
-  empty) and a quote found in the tweet (``quote_not_found``);
-- admin1 must be a division of the chosen country, or "" (``admin1_country_mismatch``).
-The schema fixes ``idx``, ``admin1`` and ``country`` to enums built for the tweet and the event.
+Mentions the gazetteer step settled get a Pick written by code (no call): ``auto`` with its row, or
+``event_name`` / ``no_row`` as drops. A tweet with nothing to pick makes no call.
+
+Per picked mention (records.Pick status): ``picked`` (a row from its own list), ``none`` (null),
+``missing_answer`` (no answer for that idx), ``invalid`` (the output failed the schema twice, or the id
+is not in that mention's list). The schema fixes ``idx`` to the mentions to pick and ``chosen_id`` to the
+shown ids plus null; code checks each id against its own mention's list.
 """
 
 from __future__ import annotations
 
-import re
-
 from .. import llm
-from ..records import BASES, ReaderOutput, Resolution, ResolverOutput
+from ..records import Candidate, GazetteerOutput, GazResult, Pick, ReaderOutput, ResolverOutput
 from . import in_parallel, new_counts, pending_by_event, upstream
 
 STAGE = "resolver"
-_WS = re.compile(r"\s+")
 
 
-def _squash(s: str) -> str:
-    return _WS.sub(" ", s).strip().lower()
-
-
-def quote_in(quote: str, text: str) -> bool:
-    q = _squash(quote)
-    return bool(q) and q in _squash(text)
+def candidate_row(c: Candidate, margin_km: float) -> str:
+    chain = " > ".join(x for x in c.admin_chain if x)
+    near = c.in_footprint or (c.dist_km is not None and c.dist_km <= margin_km)
+    km = "?" if c.dist_km is None else f"{c.dist_km:g}"
+    return f"{c.id} | {c.name} | {c.feature_code} | {chain} | {c.population} | {'yes' if near else 'no'} | {km}"
 
 
 def mention_table(rd: ReaderOutput) -> str:
@@ -37,98 +33,110 @@ def mention_table(rd: ReaderOutput) -> str:
                      for i, m in enumerate(rd.mentions))
 
 
-def admin1_by_country(gazetteer, countries: list[str]) -> dict[str, list[str]]:
-    return {cc: gazetteer.admin1_names(cc) for cc in countries}
+def candidate_tables(rd: ReaderOutput, todo: list[GazResult], margin_km: float) -> str:
+    blocks = []
+    for g in todo:
+        m = rd.mentions[g.mention_idx]
+        rows = "\n".join(candidate_row(c, margin_km) for c in g.rows)
+        blocks.append(f'idx {g.mention_idx}: "{m.text}" ({m.level}, {m.role})\n{rows}')
+    return "\n\n".join(blocks)
 
 
-def admin1_list(gazetteer, divisions: dict[str, list[str]]) -> str:
-    lines = []
-    for cc, names in divisions.items():
-        label = gazetteer.country_names.get(cc, cc)
-        lines.append(f"{cc} ({label}): {'; '.join(names) if names else 'none'}")
-    return "\n".join(lines)
-
-
-def build_schema(resolve_idx: list[int], divisions: dict[str, list[str]]) -> dict:
+def build_schema(todo: list[GazResult]) -> dict:
     sch = llm.schema(STAGE)
-    arr = sch["properties"]["places"]
-    arr["minItems"] = arr["maxItems"] = len(resolve_idx)
+    arr = sch["properties"]["picks"]
+    arr["minItems"] = arr["maxItems"] = len(todo)
     item = arr["items"]["properties"]
-    item["idx"] = {"enum": list(resolve_idx)}
-    item["admin1"] = {"enum": sorted({n for names in divisions.values() for n in names}) + [""]}
-    item["country"] = {"enum": list(divisions)}
+    item["idx"] = {"enum": [g.mention_idx for g in todo]}
+    item["chosen_id"] = {"enum": sorted({c.id for g in todo for c in g.rows}) + [None]}
     return sch
 
 
-def parse(data: dict | None, resolve_idx: list[int], clean: str,
-          divisions: dict[str, list[str]]) -> list[Resolution]:
+def parse(data: dict | None, todo: list[GazResult]) -> list[Pick]:
     if data is None:
-        return [Resolution(i, False, "invalid_output") for i in resolve_idx]
+        return [Pick(g.mention_idx, "invalid", g.group, g.role, n_rows=g.n_rows) for g in todo]
     first = {}
-    for a in data.get("places", []):
-        first.setdefault(a.get("idx"), a)
+    for a in data.get("picks", []):
+        first.setdefault(a.get("idx"), a)                   # repeated or extra idx are ignored
     out = []
-    for i in resolve_idx:
-        a = first.get(i)
-        if a is None:
-            out.append(Resolution(i, False, "missing_answer"))
-            continue
-        r = Resolution(i, bool(a["keep"]), "none", a["name"].strip(), a["admin1"], a["admin2"].strip(),
-                       a["country"], a["basis"], a["quote"].strip(), a["reason"])
-        if r.keep:
-            if r.basis not in BASES or not r.name:
-                r.keep, r.drop_reason = False, "kept_without_fields"
-            elif not quote_in(r.quote, clean):
-                r.keep, r.drop_reason = False, "quote_not_found"
-            elif r.admin1 and r.admin1 not in divisions.get(r.country, []):
-                r.keep, r.drop_reason = False, "admin1_country_mismatch"
-        else:
-            r.drop_reason = "by_model"              # why: see r.reason
-        out.append(r)
+    for g in todo:
+        p = Pick(g.mention_idx, "missing_answer", g.group, g.role, n_rows=g.n_rows)
+        a = first.get(g.mention_idx)
+        if a is not None:
+            p.reason = a.get("reason", "")
+            cid = a.get("chosen_id")
+            rows = {c.id: c for c in g.rows}
+            if cid is None:
+                p.status = "none"
+            elif cid in rows:
+                p.status, p.chosen = "picked", rows[cid]
+            else:
+                p.status, p.reason = "invalid", f"id {cid} not in this mention's list; {p.reason}"
+        out.append(p)
     return out
 
 
-def resolve_tweet(ctx, event: str, rd: ReaderOutput, resolve_idx: list[int], clean: str) -> ResolverOutput | None:
+def from_gazetteer(g: GazResult) -> Pick:
+    """The Pick code writes for a mention the gazetteer step settled (auto) or dropped."""
+    reason = "gazetteer: one ERA5 cell" if g.status == "auto" else f"gazetteer: {g.status}"
+    return Pick(g.mention_idx, g.status, g.group, g.role, g.chosen, g.n_rows, reason)
+
+
+def resolve_tweet(ctx, event: str, rd: ReaderOutput, todo: list[GazResult], clean: str) -> ResolverOutput | None:
     """None when vLLM gave no reply (the tweet is not written, so the next run sends it again)."""
-    countries = [c.upper() for c in ctx.profiles[event]["countries"]]
-    divisions = admin1_by_country(ctx.gazetteer, countries)
+    margin = float(ctx.thresholds["check"]["bbox_margin_km"])
     payload = {"tweet": clean, "event_summary": ctx.event_summary(event), "mention_table": mention_table(rd),
-               "resolve_idx": ", ".join(map(str, resolve_idx)), "admin1_list": admin1_list(ctx.gazetteer, divisions)}
-    res = ctx.llm.call(STAGE, payload, llm.render(STAGE, **payload), build_schema(resolve_idx, divisions))
+               "candidate_tables": candidate_tables(rd, todo, margin)}
+    res = ctx.llm.call(STAGE, payload, llm.render(STAGE, **payload), build_schema(todo))
     if res.no_reply:
         return None
-    return ResolverOutput(rd.tweet_id, parse(res.data if res.valid else None, resolve_idx, clean, divisions),
-                          res.valid, res.model, res.cached)
+    return ResolverOutput(rd.tweet_id, parse(res.data if res.valid else None, todo), res.valid, res.model,
+                          res.cached)
 
 
 def run(ctx, tweets) -> dict:
     counts = new_counts()
     norm = upstream(ctx, "normalize", tweets)
     readers = upstream(ctx, "reader", tweets)
-    routers = upstream(ctx, "router", tweets)
+    gaz = upstream(ctx, "gazetteer", tweets)
     store = ctx.store(STAGE)
+
+    def with_gazetteer(t, out: ResolverOutput | None) -> ResolverOutput:
+        """Add the code-written Picks of the mentions the gazetteer step settled, in mention order."""
+        out = out or ResolverOutput(t.tweet_id)
+        g: GazetteerOutput = gaz[t.tweet_id]
+        out.picks += [from_gazetteer(x) for x in g.results if x.status != "pick"]
+        out.picks.sort(key=lambda p: p.mention_idx)
+        return out
+
+    def count(out):
+        for p in out.picks:
+            counts[p.status] += 1
+            counts[f"{p.group}_{p.status}"] += 1
+
     for event, items in pending_by_event(ctx, STAGE, tweets).items():
         todo = []
         for t in items:
-            rt = routers[t.tweet_id]
-            idx = [p["mention_idx"] for p in rt.path1]
-            if rt.tweet_reason or not idx:
-                store.append(event, [ResolverOutput(t.tweet_id)])
-                counts["no_call"] += 1
+            picks = [x for x in gaz[t.tweet_id].results if x.status == "pick"]
+            if picks:
+                todo.append((t, picks))
             else:
-                todo.append((t, idx))
+                out = with_gazetteer(t, None)
+                store.append(event, [out])
+                counts["no_call"] += 1
+                count(out)
 
         def resolve(item):
-            t, idx = item
-            return resolve_tweet(ctx, event, readers[t.tweet_id], idx, norm[t.tweet_id].clean_text)
+            t, picks = item
+            return resolve_tweet(ctx, event, readers[t.tweet_id], picks, norm[t.tweet_id].clean_text)
 
-        for (t, _idx), out in in_parallel(ctx, todo, resolve):
+        for (t, _picks), out in in_parallel(ctx, todo, resolve):
             if out is None:
                 counts["no_reply"] += 1
                 continue
-            store.append(event, [out])
             counts["calls"] += 1
             counts["invalid_output"] += int(not out.valid)
-            for r in out.resolutions:
-                counts[f"basis_{r.basis}" if r.keep else f"drop_{r.drop_reason}"] += 1
+            out = with_gazetteer(t, out)
+            store.append(event, [out])
+            count(out)
     return dict(counts)

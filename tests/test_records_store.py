@@ -10,7 +10,7 @@ from geoalign.records import Link, Mention, ReaderOutput, Site, Tweet, from_dict
 
 # ---- records --------------------------------------------------------------------------------
 def test_round_trip_nested():
-    r = ReaderOutput("1", [Mention("Dare County", 10, 21, "county", "event_site")], False)
+    r = ReaderOutput("1", [Mention("Dare County", "county", "event_site")], False)
     back = from_dict(ReaderOutput, json.loads(json.dumps(to_dict(r))))
     assert back == r
     assert isinstance(back.mentions[0], Mention)
@@ -18,7 +18,8 @@ def test_round_trip_nested():
 
 def test_round_trip_link_with_site():
     s = Site("gn:4464368", "place", "county", "gazetteer", "Dare County", 35.6, -75.8, "B",
-             shape_ref="shapes/x.geojson", basis="stated", mention_idxs=[0], mentions=["Dare County"])
+             shape_ref="shapes/x.geojson", group="crisis", how="auto", mention_idxs=[0], mentions=["Dare County"],
+             roles=["event_site"])
     link = Link("1", 0, "hurricane_florence_2018", 123, s, {"resolver": "m"}, "ok")
     back = from_dict(Link, json.loads(json.dumps(to_dict(link))))
     assert back == link and isinstance(back.site, Site)

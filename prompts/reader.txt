@@ -2,7 +2,17 @@ TASK
 Read one tweet about a crisis event. List every place mention and say what role it plays.
 
 STEPS
-1. Find each phrase that names a place. Copy the exact text as it appears in the tweet.
+1. Find each phrase that names a place. Write it as the place's full standard name, the way a map or
+   gazetteer lists it:
+   - expand nicknames and short forms: "Fort Mac" -> "Fort McMurray", "NOLA" -> "New Orleans",
+     "Myrtle Bch" -> "Myrtle Beach"
+   - fix misspellings: "Elliott City" -> "Ellicott City"
+   - write a hashtag in words, without the "#": "#BladenCounty" -> "Bladen County"; a state joined to it
+     goes to the qualifier: "#WilmingtonNC" -> "Wilmington", qualifier "North Carolina"
+   - remove words that are not part of the name: "Houston area" -> "Houston",
+     "Alappuzha district" -> "Alappuzha" (level county)
+   - keep words that are part of the name: "Dare County", "Hatteras Island", "Wrightsville Beach"
+   If you are not sure of the standard name, write the place as the tweet writes it.
 2. Give each mention a level:
    local    smaller than a county: city, town, village, part of a city, landmark, building, school,
             park, river, dam, airport, road, bridge, island
@@ -17,21 +27,19 @@ STEPS
    destination    where people or aid go to, outside the affected area (hotels for evacuees in another state)
    mention_only   any other mention
 4. If a larger place is written only to say where another place is, as in "Florence, South Carolina",
-   "Florence, SC" or "Paradise in Butte County", it is the qualifier of that place. Put its exact text
-   in the qualifier field of the smaller place and do not list it as its own mention. List a larger
-   place as its own mention only when the tweet says the hazard is there in its own right. Use an
-   empty qualifier when there is none.
+   "Florence, SC" or "Paradise in Butte County", it is the qualifier of that place. Put its full name
+   ("SC" -> "South Carolina") in the qualifier field of the smaller place and do not list it as its own
+   mention. List a larger place as its own mention only when the tweet says the hazard is there in its
+   own right. Use an empty qualifier when there is none.
 5. If there is no place mention, return an empty list and set abstain to true.
 
 RULES
-- Use only the tweet and the event summary. Do not add places that are not in the tweet.
-- Copy each mention text exactly; it must appear in the tweet.
+- Use only the tweet and the event summary. Do not add places the tweet does not name.
 - Do not write coordinates.
 - A dateline is not an event_site unless the text says the hazard is there.
 - A storm or event name is not a place. "Florence" in "Hurricane Florence" is not a mention.
-- A hashtag can name a place (#BladenCounty, #WilmingtonNC). Copy it as written, with the "#".
-- A hashtag that is only the storm or event name (#Florence, #HurricaneFlorence) is not a place.
-- Copy short forms as written ("Myrtle Bch", "NOLA"). Do not expand them.
+- A hashtag can name a place (#BladenCounty, #WilmingtonNC). Write the place name, as in step 1.
+- A hashtag that is only the storm or event name (#Florence, #HurricaneFlorence, #CampFire) is not a place.
 
 EVENT SUMMARY
 $event_summary

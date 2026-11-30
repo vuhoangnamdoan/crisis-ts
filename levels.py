@@ -15,13 +15,18 @@ def config() -> dict:
 
 
 def searched(level: str) -> bool:
-    """True for levels the Resolver and lookup handle (local, county); False for levels the split drops."""
+    """True for levels the gazetteer step and Resolver handle (local, county); False for levels the split drops."""
     return level in config()["levels"]
 
 
 def feature_ok(level: str, feature_code: str) -> bool:
     """``feature_code`` is "<class>.<code>", e.g. "P.PPL". True if it fits the level's codes."""
     return any(fnmatch(feature_code, p) for p in config()["levels"][level])
+
+
+def auto_ok(feature_code: str) -> bool:
+    """True for codes the gazetteer step may keep without the Resolver (config/levels.yaml ``auto``)."""
+    return any(fnmatch(feature_code, p) for p in config()["auto"])
 
 
 def tier_of_code(feature_code: str) -> str:

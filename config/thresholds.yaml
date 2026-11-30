@@ -4,11 +4,22 @@ input_filter:          # normalize: tweet time must lie in [start - days_before,
   days_before: 2
   days_after: 21
 
-lookup:
-  max_rows: 10         # most gazetteer rows shown to the tie Resolver
+gazetteer:             # stage 2
+  # A mention is an event name, not a place, if it has one of these words (a hashtag: anywhere in it,
+  # "#FortMacFire"; other text: as a whole word, "Camp Fire"), or if it is a hashtag of the storm name
+  # taken from the event folder ("#Florence" for hurricane_florence_2018; plain "Florence" is a city)
+  event_words: [fire, fires, wildfire, wildfires, flood, floods, flooding, hurricane, cyclone, storm,
+                earthquake, quake]
+  # Reader roles kept wherever the place is (searched in the event countries). The other roles (dateline,
+  # mention_only) are kept only when a gazetteer row lies in the event box or within check.bbox_margin_km.
+  crisis_roles: [event_site, origin, destination]
+  max_candidates: 10   # most candidate rows kept per mention and shown to the Resolver
+  # Abbreviated words written out when a name finds no row (GeoNames spells them in full):
+  # "St. Johns County" -> "Saint Johns County", "Ft McMurray" -> "Fort McMurray"
+  abbreviations: {St: Saint, Ft: Fort, Mt: Mount}
 
 check:
-  bbox_margin_km: 50   # sites: a site must lie inside the event box or within this distance of it
+  bbox_margin_km: 50   # the event area: inside the event box or within this distance of it
 
 boundaries:
   name_match_min: 85   # outline must match the place name (rapidfuzz token_set_ratio, 0-100)

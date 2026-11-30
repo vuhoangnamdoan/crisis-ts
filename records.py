@@ -48,23 +48,23 @@ class Normalized:
 
 @dataclass
 class Mention:
+    """One place the Reader found, written as its standard name (nickname, misspelling or hashtag fixed),
+    so it may differ from the tweet's words."""
     text: str
-    start: int
-    end: int
     level: str
     role: str
-    qualifier: str = ""                 # larger place that only locates this one ("South Carolina" in
-                                        # "Florence, South Carolina"); text as in the tweet, "" if none
+    qualifier: str = ""                 # larger place that only locates this one, as a full name ("South
+                                        # Carolina" for "Florence, SC"); "" if none
 
 
 @dataclass
 class ReaderOutput:
-    """Reader output. Offsets are computed by code, not by the model."""
+    """Reader output."""
     tweet_id: str
     mentions: list[Mention] = field(default_factory=list)
     abstain: bool = False
     valid: bool = True                  # False when the model output failed the schema twice
-    dropped: list = field(default_factory=list)     # [{"text", "reason"}], e.g. hallucinated_mention
+    dropped: list = field(default_factory=list)     # [{"text", "reason"}]: invalid_output | out_of_window
     model: str | None = None
     cached: bool = False
 
@@ -96,54 +96,60 @@ class Candidate:
     country_code: str = ""              # ISO2
 
 
-BASES = ("stated", "co_mention", "single_place", "event_knowledge")
+GAZ_STATUSES = ("auto", "event_name", "no_row", "pick")
+PICK_STATUSES = ("auto", "picked", "none", "invalid", "missing_answer", "event_name", "no_row")
+GROUPS = ("crisis", "non_crisis")   # role groups; thresholds.yaml gazetteer.crisis_roles says which roles are crisis
 
 
 @dataclass
-class Resolution:
-    """Resolver output for one mention. A kept mention carries the fields the gazetteer lookup needs.
-    drop_reason is set by code (the model explains its decision in ``reason``): none (kept) | by_model |
-    missing_answer | quote_not_found | kept_without_fields | admin1_country_mismatch | invalid_output."""
+class GazResult:
+    """Gazetteer step (stage 2) for one Path 1 mention. status:
+    event_name  the mention names the event (#CampFire, "#Florence" for hurricane Florence): dropped
+    no_row      no candidate row (non_crisis: none in the event area): dropped
+    auto        all candidate rows in one ERA5 cell and an ``auto`` feature code: kept, no LLM call
+    pick        the Resolver picks one of ``rows`` (stage 3)
+    ``group``: crisis (event_site, origin, destination: searched in the event countries) or non_crisis
+    (dateline, mention_only: only rows in the event area count). ``rows``: the top candidates, in-area
+    first, then by population (at most ``gazetteer.max_candidates``); ``n_rows``: all candidates found."""
     mention_idx: int
-    keep: bool
-    drop_reason: str = "none"
-    name: str = ""
-    admin1: str = ""
-    admin2: str = ""
-    country: str = ""                   # ISO2
-    basis: str = "none"                 # a BASES value when kept
-    quote: str = ""                     # copied from the tweet, checked by code
+    status: str
+    group: str = ""
+    role: str = ""                      # the Reader role
+    query: str = ""                     # text looked up, after cleaning
+    admin1: str = ""                    # state taken from the Reader qualifier
+    rows: list[Candidate] = field(default_factory=list)
+    n_rows: int = 0
+    chosen: Candidate | None = None
+    level_relaxed: bool = False
+
+
+@dataclass
+class GazetteerOutput:
+    tweet_id: str
+    results: list[GazResult] = field(default_factory=list)
+
+
+@dataclass
+class Pick:
+    """Stage 3 result for one Path 1 mention. status: auto (the gazetteer step's row, no call) | picked
+    (the Resolver chose a row) | none (the Resolver said no row fits) | invalid (no valid answer) |
+    missing_answer, or event_name | no_row for a mention the gazetteer step dropped."""
+    mention_idx: int
+    status: str
+    group: str = ""
+    role: str = ""
+    chosen: Candidate | None = None
+    n_rows: int = 0
     reason: str = ""
 
 
 @dataclass
 class ResolverOutput:
     tweet_id: str
-    resolutions: list[Resolution] = field(default_factory=list)
+    picks: list[Pick] = field(default_factory=list)
     valid: bool = True                  # False when the model output failed the schema twice
     model: str | None = None
     cached: bool = False
-
-
-@dataclass
-class LookupResult:
-    """Lookup output for one mention. status: not_kept | no_match | single | same_cell | tie_llm |
-    tie_abstain | tie_invalid. ``rows`` holds the matching rows only when there were 2 or more."""
-    mention_idx: int
-    status: str
-    n_rows: int = 0
-    chosen: Candidate | None = None
-    rows: list[Candidate] = field(default_factory=list)
-    level_relaxed: bool = False
-    tie_reason: str = ""
-    model: str | None = None
-    cached: bool = False
-
-
-@dataclass
-class LookupOutput:
-    tweet_id: str
-    results: list[LookupResult] = field(default_factory=list)
 
 
 @dataclass
@@ -158,11 +164,12 @@ class Site:
     lon: float
     tier: str                           # A point | B outline, from the GeoNames feature code
     shape_ref: str | None = None        # path to the GeoJSON outline of a tier B site (weather step)
-    basis: str = "none"                 # how the Resolver fixed the state (records.BASES)
-    quote: str = ""                     # tweet words showing the hazard at this place
+    group: str = ""                     # crisis if any mention it covers is crisis, else non_crisis
+    how: str = ""                       # auto (gazetteer step) | picked (Resolver), for the first mention
     cell: list | None = None            # ERA5 cell [i, j] of a point site; None for an outline
     mention_idxs: list[int] = field(default_factory=list)   # Reader mentions this site covers
     mentions: list[str] = field(default_factory=list)        # their texts
+    roles: list[str] = field(default_factory=list)           # their Reader roles
 
 
 @dataclass

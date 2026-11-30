@@ -161,3 +161,23 @@ def test_http_body_sends_thinking_settings(monkeypatch):
                                                  "options": dict(SAMPLING["thinking"], thinking=True)})
     assert out[3] == "because" and sent["body"]["chat_template_kwargs"] == {"enable_thinking": True}
     assert sent["body"]["top_p"] == 0.95 and sent["body"]["max_tokens"] == 100
+
+
+def test_read_timeout_not_resent_connection_error_is(monkeypatch):
+    import requests
+    calls = []
+
+    def post(url, json=None, timeout=None):
+        calls.append(1)
+        raise exc
+    monkeypatch.setattr(llm_mod.requests, "post", post)
+    monkeypatch.setattr(llm_mod.time, "sleep", lambda s: None)
+    exc = requests.ReadTimeout("read timed out")
+    with pytest.raises(requests.ReadTimeout):
+        llm_mod._post_with_retry("http://h/v1", {}, 1, retries=3)
+    assert len(calls) == 1
+    calls.clear()
+    exc = requests.ConnectionError("refused")
+    with pytest.raises(requests.ConnectionError):
+        llm_mod._post_with_retry("http://h/v1", {}, 1, retries=3)
+    assert len(calls) == 4

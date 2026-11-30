@@ -1,49 +1,30 @@
 TASK
-A tweet about a crisis event names one or more places. For each idx in "To resolve", decide whether
-to keep the place. If you keep it, say exactly which real place it is, so code can find it in a gazetteer.
+A tweet about a crisis event names one or more places. For each place below, the gazetteer lists the real
+places that have its name. Pick the one the tweet means, or null if none of them fits.
 
 INPUT
 Event: $event_summary
 Tweet: $tweet
 All place mentions (idx | text | level | role from the reader | qualifier):
 $mention_table
-To resolve: $resolve_idx
-States or provinces for this event, by country:
-$admin1_list
 
-STEPS (for each idx in "To resolve")
-First write reason (at most 25 words): what the mention is, how the tweet connects it to this event, and
-so why you keep or drop it. Then decide, following the reason:
-1. Is it a place? A storm, person or organisation is not, and neither is a hashtag of the storm name
-   (#Florence). If not: keep=false.
-2. Is the place about this event? A place named for another storm, fire or year (for example a past
-   hurricane) is not. If not: keep=false.
-3. Is the place in the area this event affects, as the tweet presents it? Keep it when the tweet ties the
-   place to this event: the hazard, damage, flooding, power outages, closures, warnings, evacuations,
-   shelters or rescues there, or people there facing the event. A shelter or evacuation point inside the
-   affected area counts. Drop it when the place is only where people or aid come from (a rescue team
-   from another state), where a newsroom or forecast office sits ("National Hurricane Center Miami"), or
-   a passing mention with no tie to the event. The reader's role is a hint, not the answer.
-   If not: keep=false.
-4. Which state or province is it in? Use the first that applies and set basis:
-   stated           the tweet writes the state or county with the place
-   co_mention       another place in the tweet lies in one state, and this place fits there
-   single_place     only one well-known place in the event countries has this name
-   event_knowledge  the tweet gives no clue, but from what you know of this event only one place
-                    with this name was affected
-   If none applies, or two states are equally likely: keep=false.
-5. Fill the fields:
-   name     the place name alone, as a gazetteer lists it ("Florence", "Horry County"); expand short forms
-            and write a hashtag in words ("#BladenCounty" -> "Bladen County")
-   admin1   one name from the list above, or "" if the country has none
-   admin2   the county or district if the tweet gives it or you are sure; else ""
-   country  the ISO code
-6. quote: copy at most 12 words from the tweet that tie this place to the event.
-If keep=true, name and basis must be filled. For a place you do not keep, set name, admin1, admin2 and
-quote to "", country to any listed code, basis to none.
+Places to pick, each with its candidates
+(id | name | feature | admin chain | population | in event area | km from event box):
+$candidate_tables
+
+STEPS (for each idx in the places to pick)
+First write reason (at most 25 words): which candidate the tweet means and why. Then set chosen_id,
+following the reason.
+1. Use the tweet first: a state or county written with the place, the qualifier, and the other places
+   in the tweet (a place usually lies near the places named with it).
+2. Match the feature to the mention: a town or local feature for level local, a county or district for
+   level county. A building, farm or hill with the same name is not a town.
+3. Use the role: an event_site or a dateline is most likely in the event area; an origin or a
+   destination can be anywhere.
+4. Do not pick by population alone.
+5. Return null when no candidate fits (the mention is not one of these places, or not a place at all,
+   for example "White House" for the US government), or when two or more fit equally well.
 
 RULES
-- Answer once for every idx in "To resolve", and for no other idx.
-- Do not write coordinates or IDs. Do not add places that are not in the list.
-- If unsure which real place it is, keep=false: a wrong place gets the wrong weather. Code also drops
-  any place far outside the event area.
+- Answer once for every idx in the places to pick, and for no other idx.
+- chosen_id must be an id from that idx's own candidate list, or null. Do not write coordinates.

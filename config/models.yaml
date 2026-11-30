@@ -10,12 +10,10 @@ base_url: http://localhost:8000/v1
 models:                 # model of each LLM step; must be the name the vLLM server serves
   reader: Qwen/Qwen3.5-9B
   resolver: Qwen/Qwen3.5-9B
-  resolver_tie: Qwen/Qwen3.5-9B
 
 thinking:               # true: the model reasons step by step before answering (better judgment, slower)
   reader: false
-  resolver: true
-  resolver_tie: false
+  resolver: false        # picks one row from a list: no thinking needed
 
 sampling:               # settings sent with each call, chosen by the step's thinking switch
   # max_tokens stops a runaway reply; the largest Reader reply seen was 380 tokens
@@ -24,7 +22,9 @@ sampling:               # settings sent with each call, chosen by the step's thi
   thinking: {temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0,
              repetition_penalty: 1.0, seed: 0, max_tokens: 16384}
 
-parallel: 16            # model calls sent to vLLM at once (Reader, Resolver); 1 = one at a time
-timeout_s: 900          # seconds per call; thinking calls are long. A call with no reply after its retries is
-                        # not saved: that tweet is skipped in this run and sent again in the next one
+parallel: 48            # model calls sent to vLLM at once (Reader, Resolver); 1 = one at a time.
+                        # Worth more only if vLLM's "Avg generation throughput" grows with it
+timeout_s: 3600         # seconds per call; a thinking call at ~11 tokens/s needs ~1500 s for 16384 tokens.
+                        # A call that times out is not resent and not saved: that tweet is skipped in this
+                        # run and sent again in the next one
 max_retries: 1          # one retry when the reply does not match the schema

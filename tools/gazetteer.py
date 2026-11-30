@@ -1,4 +1,4 @@
-"""Gazetteer lookup: the Resolver's fields (name, state, county, country) -> the matching real places.
+"""Gazetteer lookup: a place name (with optional state, county, country filters) -> the matching real places.
 
 Source: GeoNames per-country dumps (https://download.geonames.org/export/dump/, CC BY 4.0), loaded into
 SQLite by ``build``. Alternate names come from the ``alternatenames`` column of the country files.
@@ -139,6 +139,7 @@ def build(countries: list[str], geonames_dir: Path, db_path: Path = DB_PATH) -> 
 
     db.execute("CREATE INDEX names_norm ON names (name_norm)")
     db.execute("CREATE INDEX names_cc_kind ON names (cc, kind)")
+    _add_nospace(db)
     built = datetime.now(timezone.utc).isoformat(timespec="seconds")
     db.executemany("INSERT INTO meta VALUES (?,?)",
                    [("built_at", built), ("countries", ",".join(countries))])
@@ -146,6 +147,13 @@ def build(countries: list[str], geonames_dir: Path, db_path: Path = DB_PATH) -> 
     db.close()
     tmp.replace(db_path)
     return counts
+
+
+def _add_nospace(db) -> None:
+    """Names without spaces, for hashtags: "#FortMcMurray" -> "fortmcmurray" finds "Fort McMurray"."""
+    db.execute("CREATE TABLE names_ns AS SELECT replace(name_norm, ' ', '') AS ns, geonameid, kind, cc FROM names")
+    db.execute("CREATE INDEX names_ns_ns ON names_ns (ns)")
+    db.commit()
 
 
 # --------------------------------------------------------------------------------------------
@@ -162,6 +170,9 @@ class Gazetteer:
         self.country_names = {r[0]: r[2] for r in self.db.execute("SELECT * FROM countries")}
         self.iso3 = {r[0]: r[1] for r in self.db.execute("SELECT * FROM countries")}
         self.version = dict(self.db.execute("SELECT key, value FROM meta")).get("built_at", "")
+        if not self.db.execute("SELECT 1 FROM sqlite_master WHERE name = 'names_ns'").fetchone():
+            print("gazetteer: adding the no-space name table for hashtags (once, a few minutes)", flush=True)
+            _add_nospace(self.db)
 
     # ---- helpers ---------------------------------------------------------------------------
     def coords(self, place_id: str) -> tuple[float, float] | None:
@@ -176,17 +187,28 @@ class Gazetteer:
         cc = cc.upper()
         return sorted({v for k, v in self.admin1.items() if k.split(".", 1)[0] == cc})
 
+    def admin1_codes(self, cc: str) -> dict[str, str]:
+        """Letter codes of a country's first-level divisions -> name ("TX" -> "Texas"). Numeric codes,
+        used by most countries, are left out: nobody writes them in a tweet."""
+        cc = cc.upper()
+        out = {}
+        for k, v in self.admin1.items():
+            c, _, code = k.partition(".")
+            if c == cc and code.isalpha():
+                out[code.upper()] = v
+        return out
+
     def admin_chain(self, cc: str, a1: str, a2: str) -> list[str]:
         return [self.country_names.get(cc, cc), self.admin1.get(f"{cc}.{a1}", ""),
                 self.admin2.get(f"{cc}.{a1}.{a2}", "")]
 
-    def _ids_for(self, name_norm: str, countries: list[str]) -> dict[int, str]:
-        """geonameid -> best match type for an exact normalised name."""
+    def _ids_for(self, name_norm: str, countries: list[str], nospace: bool = False) -> dict[int, str]:
+        """geonameid -> best match type for an exact normalised name (``nospace``: spaces removed on both sides)."""
         q = ",".join("?" * len(countries))
         out: dict[int, str] = {}
-        for gid, kind in self.db.execute(
-                f"SELECT geonameid, kind FROM names WHERE name_norm = ? AND cc IN ({q})",
-                (name_norm, *countries)):
+        sql = (f"SELECT geonameid, kind FROM names_ns WHERE ns = ? AND cc IN ({q})" if nospace else
+               f"SELECT geonameid, kind FROM names WHERE name_norm = ? AND cc IN ({q})")
+        for gid, kind in self.db.execute(sql, (name_norm.replace(" ", "") if nospace else name_norm, *countries)):
             mt = "exact" if kind in ("name", "ascii") else "alternate"
             if gid not in out or MATCH_RANK[mt] < MATCH_RANK[out[gid]]:
                 out[gid] = mt
@@ -194,21 +216,25 @@ class Gazetteer:
 
     # ---- lookup ----------------------------------------------------------------------------
     def lookup(self, name: str, level: str, countries: list[str], admin1: str | None = None,
-               admin2: str | None = None, bbox: list | None = None) -> tuple[list[Candidate], bool]:
-        """Return (matching rows, level_relaxed). ``admin1``/``admin2`` are names; None or "" = no filter."""
+               admin2: str | None = None, bbox: list | None = None,
+               nospace: bool = False) -> tuple[list[Candidate], bool]:
+        """Return (matching rows, level_relaxed). ``admin1``/``admin2`` are names; None or "" = no filter.
+        ``nospace``: match names with spaces removed (hashtags)."""
         countries = sorted({c.upper() for c in countries})
         key = {"name": name, "level": level, "countries": countries, "admin1": admin1 or "",
                "admin2": admin2 or "", "bbox": bbox, "db": self.version}
+        if nospace:
+            key["nospace"] = True                   # absent otherwise, so older cache rows still match
         if self.cache is not None:
             out = self.cache.cached_tool("gazetteer_lookup", key, lambda: self._lookup_dict(
-                name, level, countries, admin1, admin2, bbox))
+                name, level, countries, admin1, admin2, bbox, nospace))
         else:
-            out = self._lookup_dict(name, level, countries, admin1, admin2, bbox)
+            out = self._lookup_dict(name, level, countries, admin1, admin2, bbox, nospace)
         return [Candidate(**c) for c in out["rows"]], out["level_relaxed"]
 
-    def _lookup_dict(self, name, level, countries, admin1, admin2, bbox) -> dict:
+    def _lookup_dict(self, name, level, countries, admin1, admin2, bbox, nospace=False) -> dict:
         q = norm_name(name)
-        matches = self._ids_for(q, countries) if q else {}
+        matches = self._ids_for(q, countries, nospace) if q else {}
 
         rows = []
         ids = list(matches)
@@ -224,7 +250,7 @@ class Gazetteer:
                 match_type=matches[gid], population=int(pop), lat=lat, lon=lon, in_footprint=inside,
                 dist_km=None if dist is None else round(dist, 1), source="geonames", country_code=cc))
         cands = filter_admin(cands, admin1, admin2)
-        level_ok = [c for c in cands if L.feature_ok(level, c.feature_code)]
+        level_ok = [c for c in cands if L.feature_ok(level, c.feature_code)] if level else cands   # None: any code
         relaxed = bool(cands) and not level_ok
         cands = level_ok or cands
         cands.sort(key=lambda c: (-c.population, c.id))

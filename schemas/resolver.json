@@ -1,68 +1,20 @@
 {
   "type": "object",
   "properties": {
-    "places": {
+    "picks": {
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
-          "idx": {
-            "type": "integer"
-          },
-          "reason": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "keep": {
-            "type": "boolean"
-          },
-          "name": {
-            "type": "string",
-            "maxLength": 100
-          },
-          "admin1": {
-            "type": "string",
-            "maxLength": 100
-          },
-          "admin2": {
-            "type": "string",
-            "maxLength": 100
-          },
-          "country": {
-            "type": "string",
-            "maxLength": 2
-          },
-          "basis": {
-            "enum": [
-              "stated",
-              "co_mention",
-              "single_place",
-              "event_knowledge",
-              "none"
-            ]
-          },
-          "quote": {
-            "type": "string",
-            "maxLength": 120
-          }
+          "idx": {"type": "integer"},
+          "reason": {"type": "string", "maxLength": 200},
+          "chosen_id": {"type": ["string", "null"]}
         },
-        "required": [
-          "idx",
-          "reason",
-          "keep",
-          "name",
-          "admin1",
-          "admin2",
-          "country",
-          "basis",
-          "quote"
-        ],
+        "required": ["idx", "reason", "chosen_id"],
         "additionalProperties": false
       }
     }
   },
-  "required": [
-    "places"
-  ],
+  "required": ["picks"],
   "additionalProperties": false
 }

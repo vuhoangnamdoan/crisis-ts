@@ -1,8 +1,8 @@
-"""Split: decide which Reader mentions go to the Resolver (config/levels.yaml).
+"""Split: decide which Reader mentions go on to Path 1 (config/levels.yaml).
 
 - Out-of-window tweet (normalize ``in_window`` false) -> no mention goes on; ``tweet_reason`` = out_of_window.
-- A ``local`` or ``county`` mention -> to the Resolver, whatever its role: the Resolver decides whether it
-  is an event site.
+- A ``local`` or ``county`` mention -> Path 1, whatever its role: the gazetteer step (stage 2) keeps or
+  drops it by its role group and lists its candidate rows; the Resolver (stage 3) picks a row where needed.
 - A larger place that is the qualifier of another mention ("South Carolina" in "Florence, South
   Carolina") is not a site of its own: dropped as ``qualifier``.
 - Any other ``large`` place (state, region, country, continent) -> dropped as ``level_large``.

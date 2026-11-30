@@ -67,7 +67,8 @@ def parse_json(text: str):
 
 # ---- transport -------------------------------------------------------------------------------
 def _post_with_retry(url: str, body: dict, timeout_s: float, retries: int = 3) -> dict:
-    """POST with retries on connection errors, timeouts and 5xx (backoff 2, 4, 8 s)."""
+    """POST with retries on connection errors, connect timeouts and 5xx (backoff 2, 4, 8 s). A read timeout
+    (the server is still writing the reply) is not resent: the same call would run as long again."""
     for attempt in range(retries + 1):
         try:
             r = requests.post(url, json=body, timeout=timeout_s)
@@ -75,6 +76,8 @@ def _post_with_retry(url: str, body: dict, timeout_s: float, retries: int = 3) -
                 r.raise_for_status()
                 return r.json()
             err: Exception = requests.HTTPError(f"{r.status_code}: {r.text[:200]}")
+        except requests.ReadTimeout:
+            raise
         except (requests.ConnectionError, requests.Timeout) as exc:
             err = exc
         if attempt == retries:
@@ -172,7 +175,9 @@ class LLM:
             try:
                 raw, pt, ct, *rest = self.transport({"model": model, "stage": stage, "messages": msgs,
                                                      "schema": schema, "options": options})
-            except requests.RequestException as exc:      # after the transport's own retries
+            except requests.ConnectionError as exc:       # server down (after the transport's retries): stop
+                raise RuntimeError(f"vLLM not reachable, run stopped (finished calls are saved): {exc}") from None
+            except requests.RequestException as exc:      # read timeout, 5xx after retries: skip this tweet
                 print(f"WARNING: no reply from vLLM for one {stage} call, skipped for this run: {exc}",
                       flush=True)
                 return LLMResult(None, False, None, False, attempts, p_tok or None, c_tok or None,

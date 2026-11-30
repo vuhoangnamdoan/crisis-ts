@@ -11,3 +11,8 @@ levels:
 #   outline -> weather averaged over the place's real boundary (counties, districts, islands)
 #   point   -> weather from the ERA5 cell at the place (every other code)
 outline: ["A.ADM2", "A.ADM3", "T.ISL", "T.ISLS", "T.ISLET", "T.ISLT", "T.ISLX"]
+
+# Gazetteer step (stage 2): codes a place may have to be kept with no LLM call when all its candidate rows
+# lie in one ERA5 cell (populated places, counties and districts, islands). Any other code (a building,
+# farm, hill, river...) goes to the Resolver, which can answer that no row fits.
+auto: ["P.*", "A.ADM2", "A.ADM3", "T.ISL", "T.ISLS", "T.ISLET", "T.ISLT", "T.ISLX"]

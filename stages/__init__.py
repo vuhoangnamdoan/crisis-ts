@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from ..records import LookupOutput, Normalized, ReaderOutput, ResolverOutput, RouterOutput, from_dict
+from ..records import GazetteerOutput, Normalized, ReaderOutput, ResolverOutput, RouterOutput, from_dict
 
 RECORD_TYPES = {"normalize": Normalized, "reader": ReaderOutput, "router": RouterOutput,
-                "resolver": ResolverOutput, "lookup": LookupOutput}
+                "gazetteer": GazetteerOutput, "resolver": ResolverOutput}
 
 
 def upstream(ctx, stage: str, tweets) -> dict:

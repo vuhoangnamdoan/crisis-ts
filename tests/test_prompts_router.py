@@ -5,15 +5,13 @@ import pytest
 
 from geoalign import levels as L
 from geoalign import llm
-from geoalign.records import BASES, LEVELS, ROLES, Mention, ReaderOutput
+from geoalign.records import LEVELS, ROLES, Mention, ReaderOutput
 from geoalign.stages.router import route
 
 FIELDS = {
     "reader": {"event_summary": "e", "tweet": "t"},
     "resolver": {"event_summary": "e", "tweet": "t", "mention_table": "0 | Florence | local | event_site | -",
-                 "resolve_idx": "0", "admin1_list": "US (United States): South Carolina"},
-    "resolver_tie": {"tweet": "t", "event_summary": "e", "mention": "m", "level": "local", "reading": "r",
-                     "basis": "stated", "reason": "r", "candidate_table": "1 | a"},
+                 "candidate_tables": 'idx 0: "Florence" (local, event_site)\n1 | Florence | P.PPL | US | 1 | yes | 0'},
 }
 
 
@@ -31,15 +29,15 @@ def test_missing_field_raises():
 
 
 def test_schema_copy_is_independent():
-    s = llm.schema("resolver_tie")
-    s["properties"]["chosen_id"] = {"enum": ["1", None]}
-    assert llm.schema("resolver_tie")["properties"]["chosen_id"] == {"type": ["string", "null"]}
+    s = llm.schema("resolver")
+    s["properties"]["picks"]["items"]["properties"]["chosen_id"] = {"enum": ["1", None]}
+    item = llm.schema("resolver")["properties"]["picks"]["items"]["properties"]
+    assert item["chosen_id"] == {"type": ["string", "null"]}
 
 
-def test_resolver_schema_bases_match_records():
-    item = llm.schema("resolver")["properties"]["places"]["items"]["properties"]
-    assert set(item["basis"]["enum"]) == set(BASES) | {"none"}
-    assert "drop_reason" not in item and list(item)[:3] == ["idx", "reason", "keep"]
+def test_resolver_schema_reason_first():
+    item = llm.schema("resolver")["properties"]["picks"]["items"]["properties"]
+    assert list(item) == ["idx", "reason", "chosen_id"]
 
 
 def test_reader_schema_levels_match_records():
@@ -63,7 +61,7 @@ PATH1 = {"local", "county"}
 @pytest.mark.parametrize("level", LEVELS)
 @pytest.mark.parametrize("role", ROLES)
 def test_route_every_role_level(level, role):
-    out = route(ReaderOutput("1", [Mention("x", 0, 1, level, role)]))
+    out = route(ReaderOutput("1", [Mention("x", level, role)]))
     if level in PATH1:                      # any role: the Resolver decides
         assert out.path1 == [{"mention_idx": 0, "level": level}]
     else:
@@ -71,18 +69,18 @@ def test_route_every_role_level(level, role):
 
 
 def test_route_tiers_and_mixed():
-    rd = ReaderOutput("1", [Mention("Wilmington", 0, 10, "local", "dateline"),
-                            Mention("Dare County", 11, 22, "county", "event_site"),
-                            Mention("North Carolina", 27, 41, "large", "event_site"),
-                            Mention("Virginia", 42, 50, "large", "origin")])
+    rd = ReaderOutput("1", [Mention("Wilmington", "local", "dateline"),
+                            Mention("Dare County", "county", "event_site"),
+                            Mention("North Carolina", "large", "event_site"),
+                            Mention("Virginia", "large", "origin")])
     out = route(rd)
     assert out.path1 == [{"mention_idx": 0, "level": "local"}, {"mention_idx": 1, "level": "county"}]
     assert [d["reason"] for d in out.dropped] == ["level_large", "level_large"]
 
 
 def test_route_state_as_qualifier():
-    rd = ReaderOutput("1", [Mention("Florence", 0, 8, "local", "event_site", qualifier="South Carolina"),
-                            Mention("South Carolina", 10, 24, "large", "event_site")])
+    rd = ReaderOutput("1", [Mention("Florence", "local", "event_site", qualifier="South Carolina"),
+                            Mention("South Carolina", "large", "event_site")])
     out = route(rd)
     assert out.path1 == [{"mention_idx": 0, "level": "local"}]
     assert out.dropped == [{"mention_idx": 1, "reason": "qualifier"}]
@@ -94,9 +92,6 @@ def test_route_abstain_sends_nothing():
 
 
 def test_route_out_of_window():
-    out = route(ReaderOutput("1", [Mention("Florence", 0, 8, "local", "event_site")]), in_window=False)
+    out = route(ReaderOutput("1", [Mention("Florence", "local", "event_site")]), in_window=False)
     assert out.tweet_reason == "out_of_window" and out.path1 == []
 
-
-def test_tie_schema_reason_first():
-    assert list(llm.schema("resolver_tie")["properties"]) == ["reason", "chosen_id"]

@@ -88,20 +88,21 @@ def test_weather_and_link_stages(ctx):  # noqa: F811
     ctx.weather = W.ERA5(FakeBackend(), ctx.cache, load_config("weather.yaml"))
     tw = tweets()
     counts = pipeline.run_until(ctx, "link", tw)
-    assert counts["weather"]["done"] == 4 and counts["weather"]["skipped"] == 2
+    assert counts["weather"]["done"] == 6 and counts["weather"]["skipped"] == 2
     links = {r["tweet_id"]: r for r in ctx.store("link").read("e1")}
-    l1, l2, l3, l4, l5, l6 = (links[t.tweet_id] for t in tw)
+    l1, l2, l3, l4, l5, l6, l7, _l8 = (links[t.tweet_id] for t in tw)
     assert l1["status"] == "linked" and len(l1["links"]) == 1
     row = l1["links"][0]
     assert row["site"]["site_id"] == "4578737" and row["window_end_ms"] <= row["tweet_time_ms"]
-    assert row["models"] == {"reader": "Qwen/Qwen3.5-9B", "resolver": "Qwen/Qwen3.5-9B"}
-    assert row["reason"] == 'basis stated; lookup single; quote "Flooding in Florence"'
+    assert row["models"] == {"reader": "Qwen/Qwen3.5-9B"}             # settled by the gazetteer: no Resolver
+    assert row["reason"] == "crisis; auto" and row["site"]["roles"] == ["event_site"]
     assert l2["status"] == "linked" and l2["links"][0]["site"]["tier"] == "B"
     assert l3["status"] == "dropped" and l3["drop"]["reason_code"] == "no_path1_mention"
-    assert [x["reason"].split(";")[1].strip() for x in l4["links"]] == ["lookup same_cell", "lookup tie_llm"]
-    assert l4["links"][1]["models"]["resolver_tie"] == "Qwen/Qwen3.5-9B"
+    assert [x["reason"] for x in l4["links"]] == ["crisis; auto", 'crisis; picked; resolver "r"']
     assert len(l5["links"]) == 1 and "covers Conway, Socastee" in l5["links"][0]["reason"]
     assert l6["status"] == "dropped" and l6["drop"]["reason_code"] == "out_of_window"
+    assert l7["links"][0]["models"] == {"reader": "Qwen/Qwen3.5-9B", "resolver": "Qwen/Qwen3.5-9B"}
+    assert [x["site"]["site_id"] for x in l7["links"]] == ["4469160", "4145381"]
 
 
 def test_link_drops_incomplete_weather(ctx):  # noqa: F811

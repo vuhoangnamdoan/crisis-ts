@@ -34,6 +34,8 @@ US_ROWS = [
     row(4574324, "Conway", 33.8360, -79.0478, "P", "PPLA2", "US", "SC", "051", 24000),   # two Conway rows,
     row(4574330, "Conway", 33.8401, -79.0501, "P", "PPLX", "US", "SC", "051", 0),        # one ERA5 cell
     row(4597200, "Socastee", 33.6835, -79.0006, "P", "PPL", "US", "SC", "051", 22000),   # same cell as Conway
+    row(4469160, "Greenville", 35.6127, -77.3664, "P", "PPLA2", "US", "NC", "147", 90000),  # two Greenville rows
+    row(4580543, "Greenville", 34.8526, -82.3940, "P", "PPLA2", "US", "SC", "045", 70000),  # in the box: a tie
 ]
 IT_ROWS = [row(3176959, "Florence", 43.7696, 11.2558, "P", "PPLA", "IT", "16", "", 350000, alt="Firenze,Florencia")]
 BBOX = [-84.5, 31.5, -75.0, 37.0]       # fake Florence-2018 footprint
@@ -63,7 +65,10 @@ def gaz_db(geonames_dir, tmp_path_factory):
 
 
 TH = {"input_filter": {"days_before": 2, "days_after": 21},
-      "lookup": {"max_rows": 10},
+      "gazetteer": {"event_words": ["fire", "fires", "wildfire", "flood", "floods", "flooding", "hurricane",
+                                    "storm"],
+                    "crisis_roles": ["event_site", "origin", "destination"], "max_candidates": 10,
+                    "abbreviations": {"St": "Saint", "Ft": "Fort", "Mt": "Mount"}},
       "check": {"bbox_margin_km": 50},
       "boundaries": {"name_match_min": 85}}
 
