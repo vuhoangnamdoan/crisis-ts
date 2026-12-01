@@ -2,14 +2,12 @@
 Resolver (stage 3) only has to pick one row, and no call is made when the choice is clear.
 
 Per mention (records.GazResult status):
-1. ``event_name``: the mention names the event, not a place (thresholds ``gazetteer.event_words``, or a
-   hashtag of the storm name from the event folder): dropped.
-2. Role group (thresholds ``gazetteer.crisis_roles``):
+1. Role group (thresholds ``gazetteer.crisis_roles``):
    - crisis (event_site, origin, destination): rows anywhere in the event countries count; an evacuation
      destination or an aid origin may lie outside the event area.
    - non_crisis (dateline, mention_only): only rows in the event area count (inside the event box or
      within ``check.bbox_margin_km``), e.g. a reporter based where the hazard is.
-3. Lookup of the mention text, which the Reader already wrote as a standard name. The Reader qualifier
+2. Lookup of the mention text, which the Reader already wrote as a standard name. The Reader qualifier
    is used as the state when it names one (full name or code: "South Carolina", "SC"). If the name finds
    no row, it is tried again with abbreviations written out (thresholds ``gazetteer.abbreviations``:
    "St. Johns County" -> "Saint Johns County", as GeoNames spells it). The Reader level and the
@@ -17,7 +15,8 @@ Per mention (records.GazResult status):
    state, then without the level ("Lancaster" read as a county finds the town).
    For a crisis mention, rows in the event area are searched first and rows elsewhere added, so a wrong
    qualifier state cannot hide the place in the event area.
-4. Candidates are ranked in-area first, then by population; the top ``gazetteer.max_candidates`` are kept.
+   Event-name hashtags (#Florence, #CampFire) are left out by the Reader (stage 1), not here.
+3. Candidates are ranked in-area first, then by population; the top ``gazetteer.max_candidates`` are kept.
    - no row                                           -> ``no_row``: dropped
    - all rows in one ERA5 cell, ``auto`` feature code -> ``auto``: the top row, no LLM call
    - anything else                                    -> ``pick``: the Resolver picks a row (stage 3)
@@ -34,20 +33,6 @@ from ..tools.gazetteer import norm_name
 from . import new_counts, pending_by_event, upstream
 
 STAGE = "gazetteer"
-STORM_HAZARDS = ("hurricane", "cyclone", "typhoon", "storm")
-
-
-def storm_name(event: str) -> str | None:
-    """"hurricane_florence_2018" -> "florence"; None for an event that is not a named storm."""
-    parts = event.split("_")
-    return parts[1] if len(parts) >= 3 and parts[0] in STORM_HAZARDS else None
-
-
-def is_event_name(text: str, event: str, words: list[str]) -> bool:
-    if text.startswith("#"):
-        body = norm_name(text[1:]).replace(" ", "")
-        return any(w in body for w in words) or body == storm_name(event)
-    return any(w in norm_name(text).split() for w in words)
 
 
 def expand(name: str, abbreviations: dict[str, str]) -> str:
@@ -95,8 +80,6 @@ def decide(ctx, event: str, i: int, level: str, rd: ReaderOutput, states, codes)
     m = rd.mentions[i]
     th = ctx.thresholds["gazetteer"]
     group = group_of(m.role, th["crisis_roles"])
-    if is_event_name(m.text, event, th["event_words"]):
-        return GazResult(i, "event_name", group, m.role, query=m.text)
     margin = float(ctx.thresholds["check"]["bbox_margin_km"])
     q = m.qualifier.strip()
     q_state = (states.get(norm_name(q)) or codes.get(q.upper())) if q else None

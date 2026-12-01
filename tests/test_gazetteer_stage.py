@@ -1,4 +1,4 @@
-"""Gazetteer step (stage 2): event names, mention cleaning, role groups, candidate rows, auto/pick; stage
+"""Gazetteer step (stage 2): mention variants, role groups, candidate rows, auto/pick; stage
 numbers; the run stops when vLLM is down."""
 
 import pytest
@@ -11,19 +11,6 @@ from geoalign.records import Mention, ReaderOutput
 from geoalign.stages import gazetteer as G
 
 from .test_stages import CONFIG, ctx, tweets  # noqa: F401
-
-WORDS = ["fire", "fires", "wildfire", "flood", "floods", "hurricane", "storm"]
-
-
-def test_event_names():
-    ev = "hurricane_florence_2018"
-    assert G.storm_name(ev) == "florence" and G.storm_name("midwestern_us_floods_2019") is None
-    assert G.storm_name("cyclone_idai_2019") == "idai"
-    for t in ("#CampFire", "#FortMacFire", "#AthensFires", "#KeralaFloodRelief", "Camp Fire", "#Florence"):
-        assert G.is_event_name(t, ev, WORDS), t
-    for t in ("Florence", "#FortMcMurray", "Paradise", "Fireside Lane"):
-        assert not G.is_event_name(t, ev, WORDS), t
-
 
 ABBR = {"St": "Saint", "Ft": "Fort", "Mt": "Mount"}
 
@@ -60,7 +47,6 @@ def test_decide(ctx, monkeypatch):  # noqa: F811
     dare = decide(ctx, "Dare")                  # the church in Alabama is not a town; no town: Dare County
     assert dare.status == "pick" and [c.id for c in dare.rows] == ["4462424", "4060000"]  # in-area row first
     assert decide(ctx, "Nowhereville").status == "no_row"
-    assert decide(ctx, "#CampFire").status == "event_name"
     wrong_state = decide(ctx, "Florence", qualifier="Alabama")                   # Florence AL: outside the area
     assert wrong_state.status == "pick" and [c.id for c in wrong_state.rows] == ["4578737", "4062577"]
     other_level = decide(ctx, "Florence County")                                 # read as local, is a county

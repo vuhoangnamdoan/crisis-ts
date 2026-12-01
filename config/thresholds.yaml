@@ -5,11 +5,6 @@ input_filter:          # normalize: tweet time must lie in [start - days_before,
   days_after: 21
 
 gazetteer:             # stage 2
-  # A mention is an event name, not a place, if it has one of these words (a hashtag: anywhere in it,
-  # "#FortMacFire"; other text: as a whole word, "Camp Fire"), or if it is a hashtag of the storm name
-  # taken from the event folder ("#Florence" for hurricane_florence_2018; plain "Florence" is a city)
-  event_words: [fire, fires, wildfire, wildfires, flood, floods, flooding, hurricane, cyclone, storm,
-                earthquake, quake]
   # Reader roles kept wherever the place is (searched in the event countries). The other roles (dateline,
   # mention_only) are kept only when a gazetteer row lies in the event box or within check.bbox_margin_km.
   crisis_roles: [event_site, origin, destination]

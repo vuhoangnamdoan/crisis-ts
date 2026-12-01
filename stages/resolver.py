@@ -4,7 +4,7 @@ not decide whether a place is kept (the role group did that in stage 2); it only
 the tweet means, or null when no candidate fits.
 
 Mentions the gazetteer step settled get a Pick written by code (no call): ``auto`` with its row, or
-``event_name`` / ``no_row`` as drops. A tweet with nothing to pick makes no call.
+``no_row`` as a drop. A tweet with nothing to pick makes no call.
 
 Per picked mention (records.Pick status): ``picked`` (a row from its own list), ``none`` (null),
 ``missing_answer`` (no answer for that idx), ``invalid`` (the output failed the schema twice, or the id

@@ -24,7 +24,7 @@ def build_sites(ctx, router, resolver, readers) -> tuple[list[Site], list[dict]]
     for pk in resolver.picks:
         i = pk.mention_idx
         if pk.chosen is None:
-            code = f"gazetteer_{pk.status}" if pk.status in ("event_name", "no_row") else f"resolver_{pk.status}"
+            code = f"gazetteer_{pk.status}" if pk.status == "no_row" else f"resolver_{pk.status}"
             reasons.append({"mention_idx": i, "code": code})
             continue
         c = pk.chosen

@@ -13,6 +13,12 @@ STEPS
      "Alappuzha district" -> "Alappuzha" (level county)
    - keep words that are part of the name: "Dare County", "Hatteras Island", "Wrightsville Beach"
    If you are not sure of the standard name, write the place as the tweet writes it.
+   Read the hashtags too. A hashtag that has a real place in it is a mention of that place:
+   "#Kalutara" -> "Kalutara", "#FortMacFire" -> "Fort McMurray", "#KeralaFloods" -> "Kerala".
+   A hashtag that is only the event name is not a mention (#Florence, #HurricaneFlorence, #CycloneIdai,
+   #CampFire).
+   List each place once: if the same place is in the text and in a hashtag, list the text mention and
+   skip the hashtag.
 2. Give each mention a level:
    local    smaller than a county: city, town, village, part of a city, landmark, building, school,
             park, river, dam, airport, road, bridge, island
@@ -35,11 +41,11 @@ STEPS
 
 RULES
 - Use only the tweet and the event summary. Do not add places the tweet does not name.
+- A mention is the name of a place. Do not list common nouns that are not names ("the church",
+  "north camps", "historic town", "counties", "the state"), or names of events, shows or organizations.
 - Do not write coordinates.
 - A dateline is not an event_site unless the text says the hazard is there.
 - A storm or event name is not a place. "Florence" in "Hurricane Florence" is not a mention.
-- A hashtag can name a place (#BladenCounty, #WilmingtonNC). Write the place name, as in step 1.
-- A hashtag that is only the storm or event name (#Florence, #HurricaneFlorence, #CampFire) is not a place.
 
 EVENT SUMMARY
 $event_summary

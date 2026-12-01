@@ -65,9 +65,7 @@ def gaz_db(geonames_dir, tmp_path_factory):
 
 
 TH = {"input_filter": {"days_before": 2, "days_after": 21},
-      "gazetteer": {"event_words": ["fire", "fires", "wildfire", "flood", "floods", "flooding", "hurricane",
-                                    "storm"],
-                    "crisis_roles": ["event_site", "origin", "destination"], "max_candidates": 10,
+      "gazetteer": {"crisis_roles": ["event_site", "origin", "destination"], "max_candidates": 10,
                     "abbreviations": {"St": "Saint", "Ft": "Fort", "Mt": "Mount"}},
       "check": {"bbox_margin_km": 50},
       "boundaries": {"name_match_min": 85}}

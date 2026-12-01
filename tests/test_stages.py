@@ -49,7 +49,7 @@ READER_OUT = {
     T4: {"mentions": [m("Conway"), m("Wilmington"), m("Raleigh", role="dateline")], "abstain": False},
     T5: {"mentions": [m("Conway"), m("Socastee")], "abstain": False},
     T7: {"mentions": [m("Greenville"), m("Wilmington", role="destination")], "abstain": False},
-    T8: {"mentions": [m("Socastee", qualifier="SC"), m("Hurricane Florence")], "abstain": False},
+    T8: {"mentions": [m("Socastee", qualifier="SC")], "abstain": False},   # the Reader skips #HurricaneFlorence
 }
 
 
@@ -178,7 +178,7 @@ def test_path1_end_to_end_and_replay(ctx, tmp_path):
     counts = pipeline.run_until(ctx, "sites", tw)
     assert counts["normalize"]["out_of_window"] == 1 and counts["reader"]["out_of_window"] == 1
     g = counts["gazetteer"]
-    assert (g["auto"], g["pick"], g["event_name"], g["no_row"]) == (6, 3, 1, 1)
+    assert (g["auto"], g["pick"], g["no_row"]) == (6, 3, 1) and "event_name" not in g
     assert g["non_crisis_no_row"] == 1                                       # Raleigh (dateline)
     r = counts["resolver"]
     assert r["calls"] == 2 and r["no_call"] == 6 and (r["auto"], r["picked"]) == (6, 3)
@@ -197,7 +197,6 @@ def test_path1_end_to_end_and_replay(ctx, tmp_path):
     assert [x["site_id"] for x in s7["sites"]] == ["4469160", "4145381"]     # destination outside the area kept
     assert [x["how"] for x in s7["sites"]] == ["picked", "picked"] and s7["sites"][1]["roles"] == ["destination"]
     assert [x["site_id"] for x in s8["sites"]] == ["4597200"]                # qualifier "SC" as state
-    assert {"mention_idx": 1, "code": "gazetteer_event_name"} in s8["reasons"]
     assert all(r["options"]["thinking"] is False for r in ctx.fake.requests)
 
     # Same run again: nothing pending, no model calls.

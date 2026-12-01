@@ -96,15 +96,14 @@ class Candidate:
     country_code: str = ""              # ISO2
 
 
-GAZ_STATUSES = ("auto", "event_name", "no_row", "pick")
-PICK_STATUSES = ("auto", "picked", "none", "invalid", "missing_answer", "event_name", "no_row")
+GAZ_STATUSES = ("auto", "no_row", "pick")
+PICK_STATUSES = ("auto", "picked", "none", "invalid", "missing_answer", "no_row")
 GROUPS = ("crisis", "non_crisis")   # role groups; thresholds.yaml gazetteer.crisis_roles says which roles are crisis
 
 
 @dataclass
 class GazResult:
     """Gazetteer step (stage 2) for one Path 1 mention. status:
-    event_name  the mention names the event (#CampFire, "#Florence" for hurricane Florence): dropped
     no_row      no candidate row (non_crisis: none in the event area): dropped
     auto        all candidate rows in one ERA5 cell and an ``auto`` feature code: kept, no LLM call
     pick        the Resolver picks one of ``rows`` (stage 3)
@@ -133,7 +132,7 @@ class GazetteerOutput:
 class Pick:
     """Stage 3 result for one Path 1 mention. status: auto (the gazetteer step's row, no call) | picked
     (the Resolver chose a row) | none (the Resolver said no row fits) | invalid (no valid answer) |
-    missing_answer, or event_name | no_row for a mention the gazetteer step dropped."""
+    missing_answer, or no_row for a mention the gazetteer step dropped."""
     mention_idx: int
     status: str
     group: str = ""
