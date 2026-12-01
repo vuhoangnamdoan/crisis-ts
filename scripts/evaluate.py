@@ -9,7 +9,7 @@ Per event:
   sites         site rows over all tweets (one tweet can have several)
   places        distinct places (GeoNames ids)
   locations     distinct weather locations: the ERA5 cell of a point site, or the outline of a region site
-  windows       distinct weather windows: (location, tweet hour); each is one 120 h ERA5 series
+  windows       distinct weather windows: (location, last step); each is one 5-day 6-hourly ERA5 series
   local/county  sites by Reader level;  crisis/non_crisis  sites by role group
 
 The original CrisisTS English CSV has one daily state-level window per row; it is counted by crisis
@@ -25,9 +25,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))      # so "import geoalign" works
 
-from geoalign.store import run_root                                 # noqa: E402
+from geoalign.store import load_config, run_root                    # noqa: E402
 
-HOUR_MS = 3_600_000
+STEP_MS = int(load_config("weather.yaml").get("step_hours", 1)) * 3_600_000
 COLS = ["tweets", "linked", "sites", "places", "locations", "windows", "local", "county", "crisis",
         "non_crisis"]
 
@@ -45,9 +45,9 @@ def summarize(root: Path) -> dict[str, dict]:
     out, sets = {}, defaultdict(set)
     for path in sorted((root / "sites").glob("*.jsonl")):
         event = path.stem
-        hour = {r["tweet_id"]: r["tweet_time_ms"] // HOUR_MS for r in read(root / "normalize" / path.name)}
+        step = {r["tweet_id"]: r["tweet_time_ms"] // STEP_MS for r in read(root / "normalize" / path.name)}
         c = dict.fromkeys(COLS, 0)
-        c["tweets"] = len(hour)
+        c["tweets"] = len(step)
         places, locs, wins = set(), set(), set()
         for r in read(path):
             if not r["sites"]:
@@ -60,7 +60,7 @@ def summarize(root: Path) -> dict[str, dict]:
                 loc = location_of(s)
                 places.add(s["site_id"])
                 locs.add(loc)
-                wins.add((loc, hour[r["tweet_id"]]))
+                wins.add((loc, step[r["tweet_id"]]))
         c["places"], c["locations"], c["windows"] = len(places), len(locs), len(wins)
         sets["places"] |= places
         sets["locations"] |= locs

@@ -183,15 +183,16 @@ class SitesOutput:
 
 @dataclass
 class WeatherWindow:
-    """Weather output for one site: hourly series ending at the tweet hour."""
+    """Weather output for one site: 6-hourly series ending at or before the tweet time."""
     site_idx: int
     site_id: str
     tier: str
-    start_ms: int                       # first hour stamp
-    end_ms: int                         # last hour stamp = tweet time floored to the hour
-    n_hours: int
-    values: dict = field(default_factory=dict)      # stored_name -> [float | None] * n_hours
-    missing: dict = field(default_factory=dict)     # stored_name -> number of missing hours
+    start_ms: int                       # end stamp of the first step
+    end_ms: int                         # end stamp of the last step = tweet time floored to step_hours
+    n_steps: int
+    step_hours: int
+    values: dict = field(default_factory=dict)      # stored_name -> [float | None] * n_steps
+    missing: dict = field(default_factory=dict)     # stored_name -> number of missing steps
     complete: bool = True
 
 

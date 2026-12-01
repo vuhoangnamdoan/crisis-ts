@@ -41,6 +41,18 @@ def test_window_hours_end_at_tweet_hour():
     assert hours[0] == hours[-1] - 119 * HOUR
 
 
+def test_window_hours_end_at_6h_step():
+    hours = W.window_hours(T, 120, 6)
+    assert hours[-1] == T - T % (6 * HOUR) and hours[-1] % (6 * HOUR) == 0 and hours[-1] <= T
+    assert hours[0] == hours[-1] - 119 * HOUR
+
+
+def test_aggregate():
+    assert W.aggregate([1, 2, 3, 4, 5, 6, 1, 1, 1, 1, 1, 1], 6, "sum") == [21, 6]
+    assert W.aggregate([1, 2, 3, 4, 5, 6], 6, "mean") == [3.5]
+    assert W.aggregate([1, None, 3, 4, 5, 6, 1, 1, 1, 1, 1, 1], 6, "mean") == [None, 1.0]
+
+
 def test_derived_formulas():
     assert W.relative_humidity(20.0, 20.0) == pytest.approx(100.0)
     assert W.relative_humidity(20.0, 10.0) == pytest.approx(52.6, abs=0.3)
@@ -53,9 +65,11 @@ def test_window_converts_and_caches(cache):
     era5 = W.ERA5(be, cache, load_config("weather.yaml"))
     w = era5.window(point_site(), T)
     v = w["values"]
-    assert w["complete"] and w["end_ms"] == T - T % HOUR and len(v["t2m_c"]) == 120
+    assert w["complete"] and w["end_ms"] == T - T % (6 * HOUR) and w["n_steps"] == 20 and len(v["t2m_c"]) == 20
+    assert w["start_ms"] == w["end_ms"] - 19 * 6 * HOUR and w["step_hours"] == 6
     assert v["t2m_c"][0] == pytest.approx(20.0) and v["sp_hpa"][0] == pytest.approx(1010.0)
-    assert v["tp_mm"][0] == pytest.approx(2.0) and v["wind_speed_ms"][0] == pytest.approx(5.0)
+    assert v["tp_mm"][0] == pytest.approx(12.0)                  # 2 mm per hour, summed over 6 hours
+    assert v["wind_speed_ms"][0] == pytest.approx(5.0) and v["wind_dir_deg"][0] == pytest.approx(0.0)
     assert set(v) == {"tp_mm", "t2m_c", "msl_hpa", "sp_hpa", "swvl1", "wind_speed_ms", "wind_dir_deg", "rh_pct"}
     era5.window(point_site(), T)
     assert len(be.calls) == 1 and be.calls[0][0] == "Point"
@@ -63,7 +77,8 @@ def test_window_converts_and_caches(cache):
 
 def test_missing_hours_flagged():
     w = W.ERA5(FakeBackend(drop_hours=2), None, load_config("weather.yaml")).window(point_site(), T)
-    assert not w["complete"] and w["missing"]["t2m_c"] == 2 and w["values"]["t2m_c"][0] is None
+    assert not w["complete"] and w["missing"]["t2m_c"] == 1          # both missing hours are in step 0
+    assert w["values"]["t2m_c"][0] is None and w["values"]["t2m_c"][1] == pytest.approx(20.0)
 
 
 def test_tier_b_uses_outline(tmp_path):
@@ -75,6 +90,18 @@ def test_tier_b_uses_outline(tmp_path):
     assert be.calls[0][0] == "Polygon"
     with pytest.raises(ValueError, match="shape_ref"):
         W.site_geometry(point_site("B"))
+
+
+def test_wind_dir_from_mean_vector():
+    class Turning(FakeBackend):                  # wind from the north for 3 hours, from the east for 3
+        def fetch(self, geometry, start_ms, end_ms, bands):
+            out = super().fetch(geometry, start_ms, end_ms, bands)
+            n = len(out["times"])
+            out["values"]["u_component_of_wind_10m"] = [0.0, 0.0, 0.0, -5.0, -5.0, -5.0] * (n // 6)
+            out["values"]["v_component_of_wind_10m"] = [-5.0, -5.0, -5.0, 0.0, 0.0, 0.0] * (n // 6)
+            return out
+    v = W.ERA5(Turning(), None, load_config("weather.yaml")).window(point_site(), T)["values"]
+    assert v["wind_dir_deg"][0] == pytest.approx(45.0) and v["wind_speed_ms"][0] == pytest.approx(5.0)
 
 
 def test_no_project_is_reported():

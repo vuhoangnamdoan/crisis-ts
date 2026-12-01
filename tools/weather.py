@@ -1,7 +1,13 @@
-"""Weather tool: one hourly ERA5 window for one site, ending at the tweet hour.
+"""Weather tool: one 6-hourly ERA5 window for one site, ending at or before the tweet time.
 
-Window: ``window_hours`` hourly steps. The last step is the tweet time floored to the hour, so no
-value is from after the tweet (an ERA5 accumulation at hour H covers the hour ending at H).
+Window: ``window_hours`` / ``step_hours`` steps (120 / 6 = 20). Step ends fall on 00, 06, 12 and 18 UTC; the
+last one is the tweet time floored to ``step_hours``, so no value is from after the tweet. Each step is
+built from the 6 hourly values stamped (end - 5 h) .. end, which cover the 6 hours ending at the step end
+(an ERA5 accumulation at hour H covers the hour ending at H):
+  sum          bands with ``agg: sum`` in weather.yaml (precipitation)
+  mean         every other band, and wind speed and relative humidity (computed per hour first)
+  wind_dir     direction of the mean wind vector (mean u, mean v) over the 6 hours
+A step with any missing hour is missing.
 Area: tier A = the ERA5 cell at the site point; tier B = mean over the site's outline (Earth Engine's
 ``reduceRegion`` mean, which weights cells by the share of the outline they cover).
 
@@ -19,6 +25,7 @@ from pathlib import Path
 from ..store import load_config
 
 HOUR_MS = 3_600_000
+DERIVED_AGG = {"wind_speed_ms": "mean", "rh_pct": "mean"}       # wind_dir_deg: from the mean u and v
 CONVERT = {
     "none": lambda x: x,
     "K_to_C": lambda x: x - 273.15,
@@ -27,10 +34,20 @@ CONVERT = {
 }
 
 
-def window_hours(tweet_time_ms: int, n: int) -> list[int]:
-    """The ``n`` hour stamps (epoch ms) ending at the tweet time floored to the hour."""
-    end = tweet_time_ms - tweet_time_ms % HOUR_MS
+def window_hours(tweet_time_ms: int, n: int, step_hours: int = 1) -> list[int]:
+    """The ``n`` hour stamps (epoch ms) ending at the tweet time floored to ``step_hours`` (UTC)."""
+    step = step_hours * HOUR_MS
+    end = tweet_time_ms - tweet_time_ms % step
     return [end - (n - 1 - i) * HOUR_MS for i in range(n)]
+
+
+def aggregate(values: list, k: int, how: str) -> list:
+    """Hourly series -> one value per ``k`` hours (sum or mean); None if any hour in the step is None."""
+    out = []
+    for i in range(0, len(values), k):
+        xs = values[i:i + k]
+        out.append(None if any(x is None for x in xs) else (sum(xs) if how == "sum" else sum(xs) / k))
+    return out
 
 
 def relative_humidity(t_c: float, td_c: float) -> float:
@@ -100,11 +117,14 @@ class GEEBackend:
 
 
 class ERA5:
-    """Builds converted, complete hourly windows. ``backend`` must have ``fetch`` like GEEBackend."""
+    """Builds converted 6-hourly windows. ``backend`` must have ``fetch`` like GEEBackend."""
 
     def __init__(self, backend=None, cache=None, config: dict | None = None):
         self.cfg = config or load_config("weather.yaml")
         self.n = int(self.cfg["window_hours"])
+        self.step = int(self.cfg.get("step_hours", 1))
+        if self.n % self.step:
+            raise ValueError("weather.yaml window_hours must be a multiple of step_hours")
         self.bands = list(self.cfg["bands"])
         if backend is None:
             project = self.cfg.get("gee_project")
@@ -114,9 +134,9 @@ class ERA5:
         self.backend, self.cache = backend, cache
 
     def window(self, site, tweet_time_ms: int) -> dict:
-        """One window for ``site``: hour stamps, converted and derived series (minus ``inputs_only``), and
-        missing counts."""
-        hours = window_hours(tweet_time_ms, self.n)
+        """One window for ``site``: step series (converted, aggregated, derived; minus ``inputs_only``),
+        step end stamps, and missing step counts."""
+        hours = window_hours(tweet_time_ms, self.n, self.step)
         geometry = site_geometry(site)
         key = {"collection": self.cfg["collection"], "scale_m": self.cfg["scale_m"], "bands": self.bands,
                "geometry": geometry, "start_ms": hours[0], "end_ms": hours[-1]}
@@ -126,15 +146,24 @@ class ERA5:
 
         raw = self.cache.cached_tool("era5", key, fetch) if self.cache is not None else fetch()
         by_time = {t: i for i, t in enumerate(raw["times"])}
-        values = {}
-        for band, (name, conv) in self.cfg["bands"].items():
+        hourly, agg = {}, {}
+        for band, spec in self.cfg["bands"].items():
+            name, conv = spec[0], spec[1]
             col = raw["values"].get(band, [])
             f = CONVERT[conv]
-            values[name] = [None if (i := by_time.get(h)) is None or col[i] is None else f(col[i])
+            hourly[name] = [None if (i := by_time.get(h)) is None or col[i] is None else f(col[i])
                             for h in hours]
-        values.update(derive(values))
+            agg[name] = spec[2] if len(spec) > 2 else "mean"
+        derived = derive(hourly)
+        k = self.step
+        values = {name: aggregate(col, k, agg[name]) for name, col in hourly.items()}
+        for name, how in DERIVED_AGG.items():
+            values[name] = aggregate(derived[name], k, how)
+        u, v = aggregate(hourly["u10_ms"], k, "mean"), aggregate(hourly["v10_ms"], k, "mean")
+        values["wind_dir_deg"] = [None if a is None or b is None else wind_dir_deg(a, b) for a, b in zip(u, v)]
         for name in self.cfg.get("inputs_only", []):
             values.pop(name, None)
-        missing = {k: sum(x is None for x in v) for k, v in values.items() if any(x is None for x in v)}
-        return {"start_ms": hours[0], "end_ms": hours[-1], "n_hours": self.n, "values": values,
-                "missing": missing, "complete": not missing}
+        missing = {k_: sum(x is None for x in col) for k_, col in values.items() if any(x is None for x in col)}
+        ends = hours[k - 1::k]
+        return {"start_ms": ends[0], "end_ms": ends[-1], "n_steps": len(ends), "step_hours": k,
+                "values": values, "missing": missing, "complete": not missing}
