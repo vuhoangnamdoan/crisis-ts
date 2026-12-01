@@ -1,7 +1,7 @@
 # Weather stage. ERA5 hourly on Google Earth Engine, aggregated to 6-hourly steps. Band names checked on the GEE catalog page
 # (https://developers.google.com/earth-engine/datasets/catalog/ECMWF_ERA5_HOURLY).
 
-gee_project: null            # TO FILL: Google Cloud project ID registered for Earth Engine
+gee_project: crisists-516116            # TO FILL: Google Cloud project ID registered for Earth Engine
 collection: ECMWF/ERA5/HOURLY
 scale_m: 27830               # native pixel size
 window_hours: 120            # 5 days before the tweet; no value after the tweet time
