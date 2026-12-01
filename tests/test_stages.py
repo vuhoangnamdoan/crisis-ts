@@ -310,3 +310,16 @@ def test_no_reply_is_skipped_then_done_next_run(ctx, tmp_path):
     strip = lambda rows: sorted(({k: v for k, v in r.items() if k != "cached"} for r in rows),  # noqa: E731
                                 key=lambda r: r["tweet_id"])
     assert strip(ctx.store("sites").read("e1")) == strip(ctx5.store("sites").read("e1"))
+
+
+def test_evaluate_counts(ctx):  # noqa: F811
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("evaluate", Path(__file__).parents[1] / "scripts/evaluate.py")
+    ev = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ev)
+    pipeline.run_until(ctx, "sites", tweets())
+    t = ev.summarize(ctx.root)["TOTAL"]
+    assert (t["linked"], t["sites"]) == (6, 8) and t["local"] + t["county"] == t["sites"]
+    assert t["crisis"] + t["non_crisis"] == t["sites"]
+    assert t["places"] <= t["sites"] and t["locations"] <= t["places"] and t["windows"] >= t["locations"]
