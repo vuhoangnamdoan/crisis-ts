@@ -46,6 +46,8 @@ RULES
 - Do not write coordinates.
 - A dateline is not an event_site unless the text says the hazard is there.
 - A storm or event name is not a place. "Florence" in "Hurricane Florence" is not a mention.
+- Skip a place that the tweet ties only to a past or another event, not to the event in the summary:
+  "a Cat 4 hurricane in 1900 (Galveston Texas)" is not a mention.
 
 EVENT SUMMARY
 $event_summary
