@@ -1,0 +1,265 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "usable",
+  "reason",
+  "card"
+ ],
+ "properties": {
+  "usable": {
+   "type": "boolean"
+  },
+  "reason": {
+   "type": "string",
+   "maxLength": 300
+  },
+  "card": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "description",
+    "docs_url",
+    "licence",
+    "licence_url",
+    "access",
+    "key_env",
+    "id_scheme",
+    "area",
+    "coverage_start",
+    "coverage_end",
+    "step",
+    "publication_lag_days",
+    "adapter",
+    "id_match",
+    "variables"
+   ],
+   "properties": {
+    "name": {
+     "type": "string",
+     "maxLength": 120
+    },
+    "description": {
+     "type": "string",
+     "maxLength": 400
+    },
+    "docs_url": {
+     "type": "string",
+     "maxLength": 300
+    },
+    "licence": {
+     "type": "string",
+     "maxLength": 120
+    },
+    "licence_url": {
+     "type": "string",
+     "maxLength": 300
+    },
+    "access": {
+     "type": "string",
+     "enum": [
+      "open",
+      "free_key",
+      "registration",
+      "paid",
+      "unknown"
+     ]
+    },
+    "key_env": {
+     "type": "string",
+     "maxLength": 60
+    },
+    "id_scheme": {
+     "type": "string",
+     "enum": [
+      "ticker",
+      "iso2",
+      "admin1",
+      "admin2",
+      "global"
+     ]
+    },
+    "area": {
+     "type": "string",
+     "maxLength": 120
+    },
+    "coverage_start": {
+     "type": "string",
+     "maxLength": 20
+    },
+    "coverage_end": {
+     "type": "string",
+     "maxLength": 20
+    },
+    "step": {
+     "type": "string",
+     "enum": [
+      "1d",
+      "1w",
+      "1m",
+      "other"
+     ]
+    },
+    "publication_lag_days": {
+     "type": "integer",
+     "minimum": -1,
+     "maximum": 400
+    },
+    "adapter": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "type",
+      "layout",
+      "url",
+      "date_col",
+      "date_format",
+      "records_path",
+      "date_field",
+      "domain",
+      "dataset_id"
+     ],
+     "properties": {
+      "type": {
+       "type": "string",
+       "enum": [
+        "csv",
+        "socrata",
+        "json_rest"
+       ]
+      },
+      "layout": {
+       "type": "string",
+       "enum": [
+        "long",
+        "wide",
+        "none"
+       ]
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "date_col": {
+       "type": "string",
+       "maxLength": 80
+      },
+      "date_format": {
+       "type": "string",
+       "maxLength": 40
+      },
+      "records_path": {
+       "type": "string",
+       "maxLength": 80
+      },
+      "date_field": {
+       "type": "string",
+       "maxLength": 80
+      },
+      "domain": {
+       "type": "string",
+       "maxLength": 120
+      },
+      "dataset_id": {
+       "type": "string",
+       "maxLength": 40
+      }
+     }
+    },
+    "id_match": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "in_url",
+      "columns",
+      "aggregate",
+      "fixed_key"
+     ],
+     "properties": {
+      "in_url": {
+       "type": "boolean"
+      },
+      "columns": {
+       "type": "array",
+       "maxItems": 3,
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "field",
+         "column"
+        ],
+        "properties": {
+         "field": {
+          "type": "string",
+          "enum": [
+           "id",
+           "iso2_name",
+           "admin1_name",
+           "admin2_name"
+          ]
+         },
+         "column": {
+          "type": "string",
+          "maxLength": 80
+         }
+        }
+       }
+      },
+      "aggregate": {
+       "type": "string",
+       "enum": [
+        "sum",
+        "first"
+       ]
+      },
+      "fixed_key": {
+       "type": "string",
+       "maxLength": 60
+      }
+     }
+    },
+    "variables": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 6,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "name",
+       "column",
+       "url",
+       "transform"
+      ],
+      "properties": {
+       "name": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "column": {
+        "type": "string",
+        "maxLength": 80
+       },
+       "url": {
+        "type": "string",
+        "maxLength": 400
+       },
+       "transform": {
+        "type": "string",
+        "enum": [
+         "level",
+         "diff",
+         "log_return",
+         "log1p",
+         "log1p_diff"
+        ]
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

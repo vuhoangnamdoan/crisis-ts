@@ -1,0 +1,7 @@
+# Window rule: W(t) = { s(t - lag) - k*step : k = L-1..0 }, s(x) = last series step at or before x.
+# calendar: "series" = the dates present in the fetched series (trading days); "daily" = every calendar day.
+stockemotions: {step: 1d, calendar: series, lag_days: 1, L: 20}
+wnut2020:      {step: 1d, calendar: daily,  lag_days: 1, L: 14}
+# Extra history fetched before the earliest window, so the time-shift control (gate) has past windows.
+history_factor: 3
+min_observed: 0.5     # a window needs at least this share of observed values to count as paired

@@ -1,0 +1,31 @@
+# Pilot datasets. Paths are relative to <repo>/dataset/pilots/ (not in git; copy by hand).
+# The dataset card (domain, description, span) is what tool discovery sees; the label never is.
+
+stockemotions:
+  domain: finance
+  description: "StockTwits posts about US-listed stocks in 2020, one ticker per post."
+  language: en
+  files: {train: stockemotions/train_stockemo.csv, val: stockemotions/val_stockemo.csv,
+          test: stockemotions/test_stockemo.csv}
+  format: csv
+  id_col: id
+  text_col: original          # raw post with cashtags; `processed` replaces them with company names
+  label_col: senti_label
+  labels: [bearish, bullish]
+  time: {col: date, resolution: day}
+  given_anchors: [{col: ticker, type: ticker}]
+
+wnut2020:
+  domain: health
+  description: "English tweets about COVID-19 posted 5 March - 20 April 2020, worldwide, no location field."
+  language: en
+  files: {train: wnut2020/train.tsv, val: wnut2020/valid.tsv, test: wnut2020/test.tsv}
+  format: tsv
+  header: {train: true, val: false, test: false}
+  columns: [Id, Text, Label]
+  id_col: Id
+  text_col: Text
+  label_col: Label
+  labels: [UNINFORMATIVE, INFORMATIVE]
+  time: {snowflake_col: Id, resolution: ms}
+  given_anchors: []

@@ -1,0 +1,8 @@
+# Sources known before discovery (DATASET_AUDIT.md, "Anchor types and candidate series").
+# Used only to measure discovery recall; discovery never reads this file.
+stockemotions:
+  - {name: "StockEmotions repo price folder (Yahoo Finance terms)", match: ["adlnlp/StockEmotions"]}
+  - {name: "FRED (e.g. VIXCLS)", match: ["fred.stlouisfed.org", "api.stlouisfed.org"]}
+wnut2020:
+  - {name: "JHU CSSE COVID-19 time series", match: ["CSSEGISandData/COVID-19"]}
+  - {name: "Delphi Epidata", match: ["delphi.cmu.edu", "cmu-delphi"]}

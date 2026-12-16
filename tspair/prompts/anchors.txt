@@ -1,0 +1,32 @@
+Task: list the anchors in one social media post.
+
+An anchor is something named in the post that a measured time series could describe. Types:
+- place: a country, state/province, county, city or other named area
+- ticker: a stock ticker or cashtag ($$AAPL -> AAPL)
+- organisation: a named company, agency or institution (not a ticker)
+- product: a named product or service
+- index_commodity: a market index, currency, interest rate or commodity (Dow, S&P 500, oil, gold, bitcoin)
+- health_topic: a measurable health quantity or disease topic (cases, deaths, tests, hospital admissions, a named disease)
+- hazard: a natural or technological hazard (flood, earthquake, wildfire, outage)
+- event: a named event (an election, a lockdown, an earnings call)
+- other: anything else a time series could describe
+
+For each anchor give:
+- "type": one type above
+- "text": its standard name (expand short forms: "NYC" -> "New York City"; ticker in capitals without "$$")
+- "quote": the exact words of the post that name it, copied character for character
+- "role": "subject" (what the post is about), "location_of_event" (where something described happens),
+  "author_location" (where the author is), "comparison" (mentioned only to compare), or "other"
+- "qualifier": the larger place that locates a place anchor if the post gives it or the name is unambiguous
+  ("Albany" in a post about New York -> "New York, United States"); otherwise ""
+
+Rules:
+- Only anchors named in the post. Do not add anchors that are only implied.
+- Mentions of the platform or user handles (@USER) and links (HTTPURL) are not anchors.
+- If the post names nothing a time series could describe, return an empty list and "abstain": true.
+
+Posting date: $date
+Domain of the collection: $domain
+
+Post:
+"""$text"""

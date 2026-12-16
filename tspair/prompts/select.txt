@@ -1,0 +1,9 @@
+Task: order the approved data sources for pairing the posts of one collection, best first.
+
+Collection: $card
+Anchor type: $anchor_type
+Sources (all approved by a person):
+$sources
+
+Put first the source whose series is most likely to carry information about what the posts say, at the most
+specific level the anchors allow. List every source id once. Give one short reason per source.

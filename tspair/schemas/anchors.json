@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["anchors", "abstain"],
+  "properties": {
+    "anchors": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "text", "quote", "role", "qualifier"],
+        "properties": {
+          "type": {"type": "string", "enum": ["place", "ticker", "organisation", "product", "index_commodity",
+                                              "health_topic", "hazard", "event", "other"]},
+          "text": {"type": "string", "minLength": 1, "maxLength": 120},
+          "quote": {"type": "string", "minLength": 1, "maxLength": 200},
+          "role": {"type": "string", "enum": ["subject", "location_of_event", "author_location", "comparison", "other"]},
+          "qualifier": {"type": "string", "maxLength": 120}
+        }
+      }
+    },
+    "abstain": {"type": "boolean"}
+  }
+}

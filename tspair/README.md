@@ -1,0 +1,49 @@
+# tspair: pair posts with time series, then test whether the series helps
+
+Design: `RESEARCH_CONTEXT.md` §4.2–4.7 (in the CrisisTS notes folder). Pilots: `stockemotions`, `wnut2020`.
+
+Not in git (copy to the cluster by hand): `dataset/pilots/{stockemotions,wnut2020}/` (data) and `raw/gazetteer.sqlite`
+(GeoNames; rebuild with `python -m scripts.build_gazetteer` or copy). `tspair/outputs/` is ignored too.
+
+## Order of a run (cluster)
+
+Run from the repo root (`geoalign/`). Python env with `requests pyyaml jsonschema pandas numpy scipy scikit-learn torch transformers`.
+vLLM serves the model named in `config/models.yaml`.
+
+```bash
+# 1-2. anchors (LLM, label-blind) and resolution
+python -m tspair.scripts.run --run pilot --dataset wnut2020 --stages anchors resolve
+# D. discovery for one anchor type: queries -> catalogue search -> card drafts -> automatic checks
+python -m tspair.scripts.discover --run pilot --dataset wnut2020 --anchor-type place
+# D5. you review: list / show / edit a YAML card / check again / approve or reject / freeze
+python -m tspair.scripts.registry list wnut2020
+python -m tspair.scripts.registry approve wnut2020 <card_id> --note "..."
+python -m tspair.scripts.registry freeze wnut2020
+# 3-6. select (LLM orders approved cards), retrieve, align, audit
+python -m tspair.scripts.run --run pilot --dataset wnut2020 --stages select retrieve align audit --anchor-type place
+# G. gate: L1 (frozen encoder + logistic regression), then L2 (RoBERTa-large fusion)
+python -m tspair.scripts.gate --run pilot --dataset wnut2020 --level 1
+python -m tspair.scripts.gate --run pilot --dataset wnut2020 --level 2
+```
+
+Use `--limit 50 --run smoke` on `scripts.run` for a small end-to-end run first.
+
+## Human-in-the-loop points
+1. Registry: only `checked` cards can be approved; `freeze` writes `registry/REGISTRY.<dataset>.lock.json`,
+   and everything after discovery reads only that file. A card edited after its checks must be checked again.
+   You can add a card by hand (`origin: human`) in `registry/cards/<dataset>/`.
+2. Manual sample: `outputs/runs/<run>/audit/<dataset>_manual_check.csv` (fill `type_ok`, `quote_ok`, `resolution_ok`).
+3. Gate verdict: `outputs/gate_<dataset>_L<level>.md`.
+
+## Outputs
+- `outputs/cache.sqlite`: every LLM call and tool call (rerun = same answers).
+- `outputs/runs/<run>/<stage>/<dataset>.jsonl`: one record per post per stage (append-only, resumable).
+- `outputs/runs/<run>/discovery/`: every candidate source with the model's decision.
+- `outputs/runs/<run>/series/<dataset>/`: fetched series snapshots + `index.json` (post -> card, key).
+- `outputs/runs/<run>/audit/<dataset>.md`: availability per class (chi-square), reasons, leak check, pairs per card.
+- `outputs/sources/`: whole-file downloads of sources.
+
+## Keys
+`free_key` sources read their key from the environment variable named in the card (`key_env`); keys are never
+written to cards, caches or logs. Web search in discovery is off until a provider is set in
+`config/discovery.yaml`.

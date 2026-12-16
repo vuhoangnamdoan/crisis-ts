@@ -1,0 +1,25 @@
+Task: decide if one data source can give time series for the anchors of a post collection, and if so fill in its card.
+
+Collection: $card
+Anchor type: $anchor_type
+ID fields available for each anchor: $schemes
+
+Source material (the only evidence you may use; copy URLs and column names exactly from it):
+"""$page"""
+
+Rules:
+- "usable": false if the material is not a time series, does not cover the collection's dates, or cannot be
+  matched to anchors of this type. Give the reason.
+- Every URL you write must appear in the material. If one file per anchor exists (e.g. .../AAPL.csv,
+  .../AMZN.csv), write the URL once with {id} in place of the anchor ID.
+- adapter.type: "csv" for a CSV file, "socrata" for a Socrata dataset (fill domain and dataset_id), "json_rest" for a JSON API.
+- adapter.layout: "long" if each row is one date (fill date_col); "wide" if each date is a column (fill
+  date_format, e.g. "%m/%d/%y" for 1/22/20); "none" for socrata or json_rest.
+- id_match: "in_url": true if the anchor ID goes into the URL; otherwise list which anchor field matches which
+  source column ("columns"). id_scheme "global" means one series for every post (then fill fixed_key if the URL needs one).
+- access: "open" (no account), "free_key" (free API key), "registration" (account needed), "paid", or "unknown".
+  If a key is needed, set key_env to an environment variable name such as SOURCE_API_KEY.
+- publication_lag_days: days between a value's date and when it is published; -1 if the material does not say.
+- transform per variable: "level", "diff" (cumulative counts -> new counts), "log_return" (prices),
+  "log1p", or "log1p_diff" (cumulative counts -> log of new counts).
+- Use "" for fields that do not apply.

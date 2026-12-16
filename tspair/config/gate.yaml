@@ -1,0 +1,11 @@
+# Series-helps gate (RESEARCH_CONTEXT.md 4.4).
+encoder: roberta-large        # L1 frozen text encoder, mean-pooled last layer
+max_len: 128
+l1_seeds: 10                  # draws of the control series (perm / time / anchor) for L1
+l1_C_grid: [0.01, 0.1, 1.0, 10.0]
+l2_seeds: [13, 42, 1337]
+l2_arms: [T, TS, TS_perm, TM]
+bootstrap: 1000
+alpha: 0.05
+time_shift_steps: [1.0, 2.0]  # time control: window moved back by U(1, 2) x L steps (always fully in the past)
+meta_top_anchors: 50          # T+M: one-hot of the most frequent anchor ids (+ "other")

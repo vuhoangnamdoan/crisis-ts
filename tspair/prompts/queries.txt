@@ -1,0 +1,12 @@
+Task: write search queries to find public time-series data that could be paired with the posts of one collection.
+
+Collection: $card
+Anchor type to find series for: $anchor_type
+Most frequent anchors of that type in the posts: $examples
+How anchors of this type are identified: $schemes
+
+A good source gives one series per anchor (or one series for all posts, if the anchor type has no per-post value),
+measured over time with daily or finer steps, covering the collection's dates.
+
+Write 3 to 6 short catalogue search queries (2 to 6 words each, no quotes or operators), and list the
+variables such a source could measure.

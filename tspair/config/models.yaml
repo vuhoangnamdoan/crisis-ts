@@ -1,0 +1,20 @@
+# vLLM server (OpenAI-compatible). Start, e.g.:
+#   vllm serve Qwen/Qwen3.5-9B --port 8000 --max-model-len 32768 --reasoning-parser qwen3
+base_url: http://localhost:8000/v1
+
+models:                    # model per LLM step; must match the name vLLM serves
+  anchors: Qwen/Qwen3.5-9B
+  queries: Qwen/Qwen3.5-9B
+  card: Qwen/Qwen3.5-9B    # card drafting reads web pages: switch to a larger model here if needed
+  select: Qwen/Qwen3.5-9B
+
+thinking: {anchors: false, queries: false, card: false, select: false}
+
+sampling:
+  no_thinking: {temperature: 0, seed: 0, max_tokens: 2048}
+  thinking: {temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0,
+             repetition_penalty: 1.0, seed: 0, max_tokens: 16384}
+
+parallel: 48
+timeout_s: 3600
+max_retries: 1
