@@ -2,6 +2,7 @@
 # The dataset card (domain, description, span) is what tool discovery sees; the label never is.
 
 stockemotions:
+  name: "StockEmotions"
   domain: finance
   description: "StockTwits posts about US-listed stocks in 2020, one ticker per post."
   language: en
@@ -16,6 +17,7 @@ stockemotions:
   given_anchors: [{col: ticker, type: ticker}]
 
 wnut2020:
+  name: "WNUT-2020 Task 2 (COVID-19 informative tweets)"
   domain: health
   description: "English tweets about COVID-19 posted 5 March - 20 April 2020, worldwide, no location field."
   language: en

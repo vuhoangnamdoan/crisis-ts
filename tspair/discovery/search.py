@@ -102,8 +102,9 @@ BACKENDS = {"ckan": ckan, "socrata": socrata, "zenodo": zenodo, "github": github
 
 
 def search(queries: list[str], cfg: dict, cache) -> list[dict]:
-    """Run every query on every backend; dedupe by url; keep the first ``max_candidates``."""
-    seen, out, errors = set(), [], []
+    """Run every query on every backend; dedupe by url; keep ``max_candidates``, taken round-robin over the
+    (query, backend) result lists so every query and backend contributes before any list adds a second result."""
+    lists, errors = [], []
     for q in queries:
         for b in cfg["backends"]:
             kind = b["type"]
@@ -113,10 +114,13 @@ def search(queries: list[str], cfg: dict, cache) -> list[dict]:
             except Exception as exc:                         # one backend failing never stops discovery
                 errors.append({"backend": b.get("name", kind), "query": q, "error": str(exc)[:200]})
                 continue
-            for r in res:
-                if r["url"] and r["url"] not in seen:
-                    seen.add(r["url"])
-                    out.append({"backend": b.get("name", kind), "query": q, **r})
+            lists.append([{"backend": b.get("name", kind), "query": q, **r} for r in res if r["url"]])
+    seen, out = set(), []
+    for rank in range(max((len(x) for x in lists), default=0)):
+        for x in lists:
+            if rank < len(x) and x[rank]["url"] not in seen:
+                seen.add(x[rank]["url"])
+                out.append(x[rank])
     return out[: cfg["max_candidates"]], errors
 
 

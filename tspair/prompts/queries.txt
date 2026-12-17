@@ -8,5 +8,9 @@ How anchors of this type are identified: $schemes
 A good source gives one series per anchor (or one series for all posts, if the anchor type has no per-post value),
 measured over time with daily or finer steps, covering the collection's dates.
 
-Write 3 to 6 short catalogue search queries (2 to 6 words each, no quotes or operators), and list the
-variables such a source could measure.
+Write 4 to 8 short catalogue search queries (2 to 6 words each, no quotes or operators):
+- at least 1 query with the collection's name (its own data release may include the series);
+- at least 2 queries that name one of the most frequent anchors above together with the kind of data
+  (e.g. "AAPL daily stock price", "Italy daily COVID cases");
+- the rest general queries for the kind of data (e.g. "daily stock prices 2020").
+Then list the variables such a source could measure.

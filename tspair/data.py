@@ -57,5 +57,5 @@ def dataset_card(dataset: str, posts: list[Post] | None = None) -> dict:
     cfg = load_config("datasets.yaml")[dataset]
     posts = posts if posts is not None else load(dataset)
     dates = sorted(post_date(p) for p in posts)
-    return {"dataset": dataset, "domain": cfg["domain"], "description": cfg["description"],
+    return {"dataset": dataset, "name": cfg.get("name", dataset), "domain": cfg["domain"], "description": cfg["description"],
             "language": cfg.get("language", "en"), "start": dates[0], "end": dates[-1], "n_posts": len(posts)}

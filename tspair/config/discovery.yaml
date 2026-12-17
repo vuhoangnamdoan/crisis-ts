@@ -7,7 +7,7 @@ backends:
   # Web search: set provider and the env var that holds its key; off until you choose a provider.
   - {type: web, provider: null, key_env: null}
 per_query: 5               # results kept per (backend, query)
-max_candidates: 25         # candidates sent to card drafting per (dataset, anchor type)
+max_candidates: 40         # candidates sent to card drafting per (dataset, anchor type)
 page_chars: 6000           # landing-page text shown to the card-drafting model
 default_lag_days: 1        # used when a card states no publication lag (flagged in the checks)
 min_coverage: 0.5          # D3: share of the dataset's anchors x dates a source must cover
