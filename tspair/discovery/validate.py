@@ -38,15 +38,23 @@ def check_card(card: dict, sample: list[dict], post_dates: list[str], cfg: dict,
         checks["fetch"] = checks["coverage"] = {"result": "skip", "note": "access failed"}
     else:
         dates = pd.to_datetime(sorted(set(post_dates)))
-        start, end = str(dates.min().date()), str(dates.max().date())
+        cov = card.get("coverage") or {}
+        dates = dates[(dates >= pd.Timestamp(str(cov.get("start") or "1900-01-01"))) &
+                      (dates <= pd.Timestamp(str(cov.get("end") or "2100-01-01")))]
+        if card.get("step_hours") and len(dates) > 10:        # sub-daily sources: check on 10 post dates
+            dates = pd.DatetimeIndex(sorted(pd.Series(dates).sample(10, random_state=0)))
+        start, end = (str(dates.min().date()), str(dates.max().date())) if len(dates) else ("", "")
         got, notes, covered, total = 0, [], 0, 0
         anchors = sample if card["id_match"]["scheme"] != "global" else [None]
         for a in anchors:
             try:
-                df = fetch(card, a, start, end, cache)
+                if card.get("step_hours"):
+                    df = pd.concat([fetch(card, a, str(d.date()), str(d.date()), cache) for d in dates])
+                else:
+                    df = fetch(card, a, start, end, cache)
                 if len(df):
                     got += 1
-                idx = set(df.dropna(how="all").index)
+                idx = set(df.dropna(how="all").index.normalize())
                 covered += sum(d in idx for d in dates)
             except (AdapterError, KeyError, ValueError, requests.RequestException) as exc:
                 notes.append(f"{(a or {}).get('id', 'global')}: {str(exc)[:150]}")

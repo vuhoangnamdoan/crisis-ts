@@ -49,7 +49,8 @@ def main():
         ids = [c["id"] for c in R.load_all(a.dataset)] if a.card_id == "all" else [a.card_id]
         for cid in ids:
             card = R.load(a.dataset, cid)
-            sample = V.frequent(res, card["anchor_type"], card["id_match"]["scheme"], cfg["sample_anchors"])
+            sample = V.frequent(res, card["anchor_type"], card["id_match"]["scheme"], cfg["sample_anchors"],
+                                card["id_match"])
             if not sample and card["id_match"]["scheme"] != "global":
                 print(f"{cid}: no resolved {card['anchor_type']} anchors at level {card['id_match']['scheme']} "
                       f"in run {a.run!r} (run stages anchors and resolve first)")

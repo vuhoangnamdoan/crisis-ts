@@ -2,8 +2,9 @@
 
 Per post: the primary resolved anchor is tried against the cards in the selection order; it gets the first card it
 fits whose fetch succeeds (a county missing from a county source falls back to a state or country card). Each
-(card, key) is fetched once over the whole span needed, with extra history for the time-shift control:
-[first post date - (history_factor * L + lag + 10) days, last post date]. Raw values are saved as
+(card, key) is fetched over the days its posts need, with extra history for the time-shift control:
+for each post [date - (history_factor * L steps + lag + 2 days), date], overlapping spans merged. A card is not
+used for a post dated outside the card's ``coverage`` (reason ``outside_coverage`` when no card is left). Raw values are saved as
 ``<run>/series/<dataset>/<card>/<key>.csv`` (snapshot) and listed in ``<run>/series/<dataset>/index.json``.
 """
 
@@ -40,9 +41,39 @@ def candidates(ctx, posts, dataset: str) -> dict:
             out[p.post_id] = {"reason": "no_primary_anchor"}
             continue
         prim = r["resolved"][r["primary"]]
-        fits = [(c["id"], m) for c in cards if (m := at_scheme(prim, c["id_match"]["scheme"])) is not None]
-        out[p.post_id] = {"cards": fits} if fits else {"reason": "no_card_for_anchor_level"}
+        fits = [(c["id"], m) for c in cards
+                if (m := at_scheme(prim, c["id_match"]["scheme"], c["id_match"])) is not None]
+        if not fits:
+            out[p.post_id] = {"reason": "no_point" if any(c["id_match"]["scheme"] == "point" for c in cards)
+                              else "no_card_for_anchor_level"}
+            continue
+        d = data.post_date(p)
+        inside = [(cid, m) for cid, m in fits if in_coverage(lock["cards"][cid], d)]
+        out[p.post_id] = {"cards": inside} if inside else {"reason": "outside_coverage"}
     return out
+
+
+def in_coverage(card: dict, d: str) -> bool:
+    cov = card.get("coverage") or {}
+    return str(cov.get("start") or "0000") <= d <= str(cov.get("end") or "9999")
+
+
+def history_days(w: dict, wcfg: dict) -> int:
+    steps = wcfg["history_factor"] * w["L"]
+    hours = w.get("step_hours", 24) * steps * (1.5 if w.get("calendar") == "series" else 1)
+    return int(hours / 24) + int(w.get("lag_days", 0)) + int(w.get("lag_hours", 0) / 24) + 2
+
+
+def spans(dates: list[str], back: int) -> list[tuple[str, str]]:
+    """Merged [d - back, d] day spans."""
+    iv = sorted((date.fromisoformat(d) - timedelta(days=back), date.fromisoformat(d)) for d in set(dates))
+    out = []
+    for a, b in iv:
+        if out and a <= out[-1][1] + timedelta(days=1):
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return [(a.isoformat(), b.isoformat()) for a, b in out]
 
 
 def run(ctx, posts, dataset: str) -> dict:
@@ -50,8 +81,14 @@ def run(ctx, posts, dataset: str) -> dict:
     w = wcfg[dataset]
     lock = R.frozen(dataset)
     cand = candidates(ctx, posts, dataset)
-    dates = sorted(data.post_date(p) for p in posts)
-    start = (date.fromisoformat(dates[0]) - timedelta(days=int(wcfg["history_factor"] * w["L"] * 1.5) + w["lag_days"] + 10)).isoformat()
+    pdate = {p.post_id: data.post_date(p) for p in posts}
+    dates = sorted(pdate.values())
+    back = history_days(w, wcfg)
+    need = {}                                             # (card, key) -> post dates that may use it
+    for pid, c in cand.items():
+        for cid, m in c.get("cards", []):
+            need.setdefault(f"{cid}|{m['id']}", []).append(pdate[pid])
+    start = (date.fromisoformat(dates[0]) - timedelta(days=back)).isoformat()
     end = dates[-1]
     root = ctx.root / "series" / dataset
     index, counts = {}, {"fetched": 0, "failed": 0}
@@ -63,18 +100,25 @@ def run(ctx, posts, dataset: str) -> dict:
             return index[k]["ok"]
         card = lock["cards"][cid]
         path = root / cid / f"{safe(key)}.csv"
+        meta = {}
         if not path.exists():
             try:
-                df = fetch(card, anchor, start, end, ctx.cache)
+                parts = []
+                for a0, a1 in (spans(need[k], back) if k in need else [(start, end)]):
+                    part = fetch(card, anchor, a0, a1, ctx.cache)
+                    meta.update(part.attrs)
+                    parts.append(part)
+                df = pd.concat(parts)
+                df = df[~df.index.duplicated()].sort_index()
                 if df.dropna(how="all").empty:
                     raise ValueError("no values in the span")
-            except (AdapterError, KeyError, ValueError) as exc:
+            except (AdapterError, KeyError, ValueError, OSError) as exc:
                 index[k] = {"ok": False, "error": str(exc)[:200]}
                 counts["failed"] += 1
                 return False
             path.parent.mkdir(parents=True, exist_ok=True)
             df.to_csv(path, index_label="date")
-        index[k] = {"ok": True, "path": str(path.relative_to(ctx.root)), "card_version": card["version"]}
+        index[k] = {"ok": True, "path": str(path.relative_to(ctx.root)), "card_version": card["version"], **meta}
         counts["fetched"] += 1
         return True
 
@@ -88,7 +132,9 @@ def run(ctx, posts, dataset: str) -> dict:
                 asg[pid] = {"card": cid, "key": m["id"], "anchor": m}
                 break
         else:
-            asg[pid] = {"reason": "fetch_failed"}
+            errs = [index.get(f"{cid}|{m['id']}", {}).get("error", "") for cid, m in c["cards"]]
+            asg[pid] = {"reason": "no_station_within_radius" if any("no_station_within_radius" in e for e in errs)
+                        else "fetch_failed"}
     for cid, c in lock["cards"].items():                 # global cards: used by the gate's fallback variant
         if c["id_match"]["scheme"] == "global":
             get(cid, "__global__", {"id": "__global__"})
@@ -101,5 +147,4 @@ def load_series(ctx, dataset: str, card_id: str, key: str) -> pd.DataFrame | Non
     path = ctx.root / "series" / dataset / card_id / f"{safe(key)}.csv"
     if not path.exists():
         return None
-    df = pd.read_csv(path, index_col="date", parse_dates=["date"])
-    return df
+    return pd.read_csv(path, index_col="date", parse_dates=["date"])

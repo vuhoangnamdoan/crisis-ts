@@ -1,0 +1,32 @@
+id: tmas_2017
+domain: traffic
+anchor_type: place
+origin: human
+priority: 1
+name: FHWA TMAS hourly traffic volumes, nearest permanent count station (2017)
+description: Hourly vehicle counts (all directions and lanes summed) at the nearest TMAS continuous count station
+  within radius_km of the resolved place point. Station locations from the NTAD TMAS Stations layer; station IDs
+  matched with leading zeros padded to 6 characters. Local hours converted to UTC with the state's main time zone.
+docs_url: https://data.transportation.gov/d/354n-8ysa
+licence: Public Domain U.S. Government (volumes); CC0 1.0 (station locations)
+licence_url: https://www.usa.gov/government-works
+access: open
+area: United States, permanent count stations
+coverage:
+  start: '2017-01-01'
+  end: '2017-12-31'
+step: 1h
+step_hours: 1
+publication_lag_days: 0
+adapter:
+  type: tmas
+  stations_url: https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/NTAD_Travel_Monitoring_Analysis_System_Stations/FeatureServer/0
+  domain: data.transportation.gov
+  datasets: {2017: 354n-8ysa}
+  radius_km: 25
+id_match:
+  scheme: point
+  grid: 0.01
+  levels: [city, admin2]      # a state point is too coarse to pick a road station
+variables:
+- {name: volume, transform: log1p}

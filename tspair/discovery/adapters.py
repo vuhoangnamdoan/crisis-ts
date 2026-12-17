@@ -13,6 +13,19 @@ A card's ``adapter`` block (YAML), one of:
   dataset_id: abcd-1234
   date_col: submission_date
 
+  type: gee                     # Google Earth Engine image collection sampled at the anchor's point (scheme "point")
+  project: my-gcp-project       # Earth Engine cloud project
+  collection: ECMWF/ERA5/HOURLY
+  scale_m: 27830
+  chunk_days: 30                # days per request (Earth Engine returns at most 5000 features per call)
+  (variables: [{name, band, convert: none|K_to_C|Pa_to_hPa|m_to_mm, agg: mean|sum}], or derive: wind_speed)
+
+  type: tmas                    # FHWA TMAS hourly volumes at the nearest permanent count station (scheme "point")
+  stations_url: https://services.arcgis.com/.../FeatureServer/0     # station locations (ArcGIS layer)
+  domain: data.transportation.gov
+  datasets: {2017: 354n-8ysa}   # one Socrata table per year
+  radius_km: 25                 # no station that close -> not paired
+
   type: json_rest               # any JSON API with a url template; {id} {start} {end} {key} are filled
   url: https://...?series_id={id}&api_key={key}&file_type=json
   records_path: observations    # dot path to the list of records
@@ -30,6 +43,7 @@ Every card also has:
   key_env: FRED_API_KEY          # access "free_key" only; read from the environment, never stored
 
 fetch(card, anchor, start, end) -> DataFrame indexed by date (datetime64, daily), one column per variable.
+Cards with ``step_hours`` (sub-daily) are indexed by UTC step END time instead: the value at E covers (E - step, E].
 """
 
 from __future__ import annotations
@@ -221,6 +235,189 @@ def _json_rest(card: dict, anchor: dict, start: str, end: str, cache) -> pd.Data
     return pd.DataFrame(out).sort_index()
 
 
+# ---------------------------------------------------------------- sub-daily point sources
+
+HOUR = pd.Timedelta(hours=1)
+CONVERT = {"none": lambda x: x, "K_to_C": lambda x: x - 273.15, "Pa_to_hPa": lambda x: x / 100.0,
+           "m_to_mm": lambda x: x * 1000.0}
+
+
+def _to_steps(hourly: pd.DataFrame, step_h: int, how: dict) -> pd.DataFrame:
+    """Hourly values stamped at the END of their hour -> steps of ``step_h`` hours stamped at their end
+    (00/06/12/18 for 6 h). A step with any missing hour is missing."""
+    if step_h == 1:
+        return hourly
+    ends = hourly.index.ceil(f"{step_h}h")
+    out = {}
+    for c in hourly.columns:
+        g = hourly[c].groupby(ends)
+        v = g.sum(min_count=step_h) if how.get(c) == "sum" else g.mean()
+        v[g.count() < step_h] = np.nan
+        out[c] = v
+    return pd.DataFrame(out)
+
+
+def _gee(card: dict, anchor: dict, start: str, end: str, cache) -> pd.DataFrame:
+    """ERA5-style hourly bands at the anchor point. Earth Engine stamps an hourly image at the start of its hour
+    for instantaneous bands; accumulations at H cover the hour ending at H (as in geoalign tools/weather.py), so
+    each image is stamped at system:time_start + 1 h and treated as the hour ending there."""
+    a = card["adapter"]
+    bands = sorted({v["band"] for v in card["variables"] if v.get("band")} |
+                   ({"u_component_of_wind_10m", "v_component_of_wind_10m"}
+                    if any(v.get("derive") == "wind_speed" for v in card["variables"]) else set()))
+    geom = {"type": "Point", "coordinates": [anchor["lon"], anchor["lat"]]}
+    t0 = pd.Timestamp(start) - pd.Timedelta(hours=int(card.get("step_hours", 1)))
+    t1 = pd.Timestamp(end) + pd.Timedelta(days=1)
+    rows = []
+    step = pd.Timedelta(days=int(a.get("chunk_days", 30)))
+    c0 = t0
+    while c0 < t1:
+        c1 = min(c0 + step, t1)
+        key = {"collection": a["collection"], "scale_m": a["scale_m"], "bands": bands, "geometry": geom,
+               "start": str(c0), "end": str(c1)}
+
+        def call(c0=c0, c1=c1):
+            import ee                                       # earthengine-api, only for real fetches
+            if not getattr(_gee, "_init", False):
+                ee.Initialize(project=a["project"])
+                _gee._init = True
+            g = ee.Geometry(geom)
+            ic = ee.ImageCollection(a["collection"]).filterDate(str(c0.isoformat()), str(c1.isoformat())).select(bands)
+
+            def one(img):
+                st = img.reduceRegion(reducer=ee.Reducer.first(), geometry=g, scale=a["scale_m"])
+                return ee.Feature(None, st).set("t", img.get("system:time_start"))
+            feats = ic.map(one).getInfo()["features"]
+            return [f["properties"] for f in feats]
+        rows += cache.cached_tool("gee", key, call) if cache is not None else call()
+        c0 = c1
+    if not rows:
+        raise AdapterError("no images in the span")
+    df = pd.DataFrame(rows)
+    df.index = pd.to_datetime(df.pop("t"), unit="ms") + HOUR
+    df = df[~df.index.duplicated()].sort_index()
+    hourly, how = {}, {}
+    for v in card["variables"]:
+        if v.get("derive") == "wind_speed":
+            hourly[v["name"]] = np.hypot(df["u_component_of_wind_10m"].astype(float),
+                                         df["v_component_of_wind_10m"].astype(float))
+        else:
+            hourly[v["name"]] = df[v["band"]].astype(float).map(CONVERT[v.get("convert", "none")])
+        how[v["name"]] = v.get("agg", "mean")
+    full = pd.date_range(df.index.min().floor("D"), df.index.max().ceil("D"), freq="h")
+    return _to_steps(pd.DataFrame(hourly).reindex(full), int(card.get("step_hours", 1)), how)
+
+
+# FIPS state codes (TMAS volume files) and the main time zone of each state (TMAS hours are local time;
+# states split across zones use their most populous zone, so a few stations are off by one hour).
+STATE_FIPS = {"AL": 1, "AK": 2, "AZ": 4, "AR": 5, "CA": 6, "CO": 8, "CT": 9, "DE": 10, "DC": 11, "FL": 12, "GA": 13,
+              "HI": 15, "ID": 16, "IL": 17, "IN": 18, "IA": 19, "KS": 20, "KY": 21, "LA": 22, "ME": 23, "MD": 24,
+              "MA": 25, "MI": 26, "MN": 27, "MS": 28, "MO": 29, "MT": 30, "NE": 31, "NV": 32, "NH": 33, "NJ": 34,
+              "NM": 35, "NY": 36, "NC": 37, "ND": 38, "OH": 39, "OK": 40, "OR": 41, "PA": 42, "RI": 44, "SC": 45,
+              "SD": 46, "TN": 47, "TX": 48, "UT": 49, "VT": 50, "VA": 51, "WA": 53, "WV": 54, "WI": 55, "WY": 56,
+              "PR": 72}
+_E, _C, _M, _P = "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles"
+STATE_TZ = {**{s: _E for s in "CT DE DC FL GA IN KY ME MD MA MI NH NJ NY NC OH PA RI SC VT VA WV".split()},
+            **{s: _C for s in "AL AR IL IA KS LA MN MS MO NE ND OK SD TN TX WI".split()},
+            **{s: _M for s in "CO ID MT NM UT WY".split()}, "AZ": "America/Phoenix",
+            **{s: _P for s in "CA NV OR WA".split()}, "AK": "America/Anchorage", "HI": "Pacific/Honolulu",
+            "PR": "America/Puerto_Rico"}
+
+
+def _stations(card: dict, cache) -> pd.DataFrame:
+    a = card["adapter"]
+    if getattr(_stations, "_df", None) is not None:
+        return _stations._df
+    import json
+    rows, off = [], 0
+    while True:
+        url = (f"{a['stations_url']}/query?where=1%3D1&outFields=Station_Id,state,latitude,longitude"
+               f"&returnGeometry=false&resultOffset={off}&resultRecordCount=2000&f=json")
+        feats = json.loads(cached_download(url, cache))["features"]
+        rows += [f["attributes"] for f in feats]
+        if len(feats) < 2000:
+            break
+        off += 2000
+    df = pd.DataFrame(rows).dropna(subset=["latitude", "longitude"])
+    _stations._df = df
+    return df
+
+
+def nearest_stations(card: dict, lat: float, lon: float, cache, k: int = 5) -> list[tuple[dict, float]]:
+    """Up to ``k`` stations nearest to the point, closest first, with their distance in km."""
+    st = _stations(card, cache)
+    la, lo = np.radians(st["latitude"].astype(float)), np.radians(st["longitude"].astype(float))
+    p, q = np.radians(lat), np.radians(lon)
+    d = 2 * 6371 * np.arcsin(np.sqrt(np.sin((la - p) / 2) ** 2 + np.cos(p) * np.cos(la) * np.sin((lo - q) / 2) ** 2))
+    idx = np.argsort(d.to_numpy())[:k]
+    return [(st.iloc[i].to_dict(), float(d.iloc[i])) for i in idx]
+
+
+def _tmas(card: dict, anchor: dict, start: str, end: str, cache) -> pd.DataFrame:
+    """Nearest station within radius_km that has rows in the span (a listed station may have no volumes that
+    year, or a station ID that does not match the volume file); up to 5 stations are tried, closest first."""
+    a = card["adapter"]
+    near = [(s, km) for s, km in nearest_stations(card, anchor["lat"], anchor["lon"], cache)
+            if km <= float(a.get("radius_km", 25))]
+    if not near:
+        raise AdapterError("no_station_within_radius")
+    errs = []
+    for stn, km in near:
+        try:
+            return _tmas_station(card, stn, km, start, end, cache)
+        except AdapterError as exc:
+            errs.append(str(exc))
+    raise AdapterError("; ".join(errs)[:300])
+
+
+def _tmas_station(card: dict, stn: dict, km: float, start: str, end: str, cache) -> pd.DataFrame:
+    a = card["adapter"]
+    state = stn["state"]
+    if state not in STATE_FIPS:
+        raise AdapterError(f"station state {state!r} unknown")
+    sid = str(stn["Station_Id"]).zfill(6)
+    t0, t1 = pd.Timestamp(start) - pd.Timedelta(days=1), pd.Timestamp(end) + pd.Timedelta(days=1)
+    frames = []
+    for year in range(t0.year, t1.year + 1):
+        ds = (a.get("datasets") or {}).get(year) or (a.get("datasets") or {}).get(str(year))
+        if not ds:
+            continue
+        m0 = t0.month if year == t0.year else 1
+        m1 = t1.month if year == t1.year else 12
+        months = ",".join(f"'{m}'" for m in range(m0, m1 + 1))          # month is a text column
+        where = f"state_cd='{STATE_FIPS[state]}' AND station_id='{sid}' AND month in ({months})"
+        url = f"https://{a['domain']}/resource/{ds}.csv"
+        off = 0
+        while True:
+            params = {"$select": "month,day,hours,direction,lane,veh_count", "$where": where,
+                      "$order": "month,day,hours,direction,lane", "$limit": 50000, "$offset": off}
+            key = {"url": url, "params": params}
+            txt = cache.cached_tool("socrata", key, lambda: http_get(url, params=params).decode()) if cache else \
+                http_get(url, params=params).decode()
+            part = pd.read_csv(io.StringIO(txt), dtype=str)
+            if part.empty:
+                break
+            part["year"] = year
+            frames.append(part)
+            if len(part) < 50000:
+                break
+            off += 50000
+    if not frames:
+        raise AdapterError(f"no TMAS rows for station {sid} ({state}) in {start}..{end}")
+    df = pd.concat(frames)
+    df["month"], df["day"] = df["month"].astype(int), df["day"].astype(int)
+    local = pd.to_datetime(dict(year=df["year"], month=df["month"], day=df["day"])) + \
+        pd.to_timedelta(df["hours"].str.slice(0, 2).astype(int), unit="h") + HOUR      # end of the local hour
+    utc = local.dt.tz_localize(STATE_TZ.get(state, _E), ambiguous="NaT", nonexistent="NaT").dt.tz_convert(None)
+    vol = pd.to_numeric(df["veh_count"], errors="coerce")
+    s = pd.Series(vol.values, index=utc.values).dropna()
+    s = s[~s.index.isna()].groupby(level=0).sum()               # all directions and lanes
+    full = pd.date_range(s.index.min().floor("D"), s.index.max().ceil("D"), freq="h")
+    out = pd.DataFrame({card["variables"][0]["name"]: s.reindex(full)})
+    out.attrs["station"] = {"id": sid, "state": state, "km": round(km, 1)}
+    return _to_steps(out, int(card.get("step_hours", 1)), {})
+
+
 def fetch(card: dict, anchor: dict | None, start: str, end: str, cache=None) -> pd.DataFrame:
     """Raw values (before transforms) between start and end (inclusive), indexed by day."""
     kind = card["adapter"]["type"]
@@ -230,8 +427,16 @@ def fetch(card: dict, anchor: dict | None, start: str, end: str, cache=None) -> 
         df = _socrata(card, anchor, start, end, cache)
     elif kind == "json_rest":
         df = _json_rest(card, anchor, start, end, cache)
+    elif kind == "gee":
+        df = _gee(card, anchor, start, end, cache)
+    elif kind == "tmas":
+        df = _tmas(card, anchor, start, end, cache)
     else:
         raise AdapterError(f"unknown adapter type {kind!r}")
+    if card.get("step_hours"):                              # sub-daily: keep the time; [start 00:00, end + 1 day]
+        df.index = pd.to_datetime(df.index)
+        df = df[~df.index.isna()]
+        return df.loc[(df.index > pd.Timestamp(start)) & (df.index <= pd.Timestamp(end) + pd.Timedelta(days=1))]
     df.index = pd.to_datetime(df.index).normalize()
     df = df[~df.index.isna()]
     return df.loc[(df.index >= pd.Timestamp(start)) & (df.index <= pd.Timestamp(end))]

@@ -2,6 +2,10 @@
 # calendar: "series" = the dates present in the fetched series (trading days); "daily" = every calendar day.
 stockemotions: {step: 1d, calendar: series, lag_days: 1, L: 20}
 wnut2020:      {step: 1d, calendar: daily,  lag_days: 1, L: 14}
+# Sub-daily (point sources): step_hours, lag_hours; steps are stamped at their end (UTC).
+crisislext26:  {step: 6h, step_hours: 6, lag_hours: 0, L: 20}    # ERA5, 5 days, as geoalign
+crisislext6:   {step: 6h, step_hours: 6, lag_hours: 0, L: 20}
+dabiri:        {step: 1h, step_hours: 1, lag_hours: 0, L: 24}    # TMAS hourly volumes, 1 day
 # Extra history fetched before the earliest window, so the time-shift control (gate) has past windows.
 history_factor: 3
 min_observed: 0.5     # a window needs at least this share of observed values to count as paired

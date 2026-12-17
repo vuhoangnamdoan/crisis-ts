@@ -1,0 +1,35 @@
+id: era5_point
+domain: crisis
+anchor_type: place
+origin: human
+priority: 1
+name: ERA5 hourly reanalysis at the place's point (Google Earth Engine)
+description: ERA5 hourly single levels sampled at the ERA5 cell of the resolved place (city, county or state point
+  from GeoNames), aggregated to 6-hourly steps ending at 00/06/12/18 UTC, as in geoalign.
+docs_url: https://developers.google.com/earth-engine/datasets/catalog/ECMWF_ERA5_HOURLY
+licence: Copernicus licence (C3S ERA5), via Google Earth Engine
+licence_url: https://cds.climate.copernicus.eu/api/v2/terms/static/licence-to-use-copernicus-products.pdf
+access: open
+area: global, 0.25 degree grid
+coverage:
+  start: '1940-01-01'
+  end: '2026-01-01'
+step: 6h
+step_hours: 6
+publication_lag_days: 0
+adapter:
+  type: gee
+  project: crisists-516116
+  collection: ECMWF/ERA5/HOURLY
+  scale_m: 27830
+  chunk_days: 30
+id_match:
+  scheme: point
+  grid: 0.25                  # ERA5 cell size: anchors in one cell share a fetch
+  levels: [city, admin2, admin1]
+variables:
+- {name: tp_mm, band: total_precipitation, convert: m_to_mm, agg: sum}
+- {name: t2m_c, band: temperature_2m, convert: K_to_C}
+- {name: msl_hpa, band: mean_sea_level_pressure, convert: Pa_to_hPa}
+- {name: wind_ms, derive: wind_speed}
+- {name: swvl1, band: volumetric_soil_water_layer_1}

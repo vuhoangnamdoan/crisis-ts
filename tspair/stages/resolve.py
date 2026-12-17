@@ -105,7 +105,7 @@ class Places:
 
     def city(self, name: str, cc: str, a1: str | None):
         """Largest-population populated place or admin2 row with this exact (or alternate) name."""
-        q = ("SELECT p.geonameid, p.name, p.fclass, p.fcode, p.cc, p.admin1, p.admin2, p.population "
+        q = ("SELECT p.geonameid, p.name, p.fclass, p.fcode, p.cc, p.admin1, p.admin2, p.population, p.lat, p.lon "
              "FROM names n JOIN places p ON p.geonameid = n.geonameid "
              "WHERE n.name_norm = ? AND n.cc = ? AND (p.fclass = 'P' OR p.fcode IN ('ADM2', 'ADM3'))")
         rows = self.db.execute(q, (norm(name), cc)).fetchall()
@@ -139,14 +139,28 @@ class Places:
             if a1_q:
                 return Resolved(-1, "place", "admin1", a1_q, self.admin1[a1_q], "admin1", cc_q), "no_row_to_admin1"
             return Resolved(-1, "place", "iso2", cc_q, self.country_name[cc_q], "country", cc_q), "no_row_to_country"
-        _, name, _, _, rcc, ra1, ra2, _ = row
+        _, name, _, fcode, rcc, ra1, ra2, _, lat, lon = row
+        pt = {"lat": lat, "lon": lon, "src": "admin2" if fcode in ("ADM2", "ADM3") else "city"}
         a2 = f"{rcc}.{ra1}.{ra2}"
         if ra2 and a2 in self.admin2:
-            return Resolved(-1, "place", "admin2", a2, self.admin2[a2], "admin2", rcc), ""
+            return Resolved(-1, "place", "admin2", a2, self.admin2[a2], "admin2", rcc, pt), ""
         a1 = f"{rcc}.{ra1}"
         if a1 in self.admin1:
-            return Resolved(-1, "place", "admin1", a1, self.admin1[a1], "admin1", rcc), "city_to_admin1"
-        return Resolved(-1, "place", "iso2", rcc, self.country_name[rcc], "country", rcc), "city_to_country"
+            return Resolved(-1, "place", "admin1", a1, self.admin1[a1], "admin1", rcc, pt), "city_to_admin1"
+        return Resolved(-1, "place", "iso2", rcc, self.country_name[rcc], "country", rcc, pt), "city_to_country"
+
+    def point_of(self, scheme: str, code: str) -> dict | None:
+        """GeoNames point of an admin unit or country (the ADM1 / ADM2 / PCLI row); None if the gazetteer lacks it."""
+        parts = code.split(".")
+        if scheme == "admin2":
+            q, args = "fcode = 'ADM2' AND cc = ? AND admin1 = ? AND admin2 = ?", parts[:3]
+        elif scheme == "admin1":
+            q, args = "fcode = 'ADM1' AND cc = ? AND admin1 = ?", parts[:2]
+        else:
+            q, args = "fcode IN ('PCLI', 'PCLD', 'PCLF', 'PCLS', 'PCL') AND cc = ?", parts[:1]
+        r = self.db.execute(f"SELECT lat, lon FROM places WHERE {q} ORDER BY population DESC LIMIT 1", args).fetchone()
+        src = {"admin2": "admin2", "admin1": "admin1"}.get(scheme, "country")
+        return {"lat": r[0], "lon": r[1], "src": src} if r else None
 
 
 @lru_cache(maxsize=1)
@@ -170,6 +184,8 @@ def resolve_post(post_id: str, anchors: list[dict], pl: Places | None) -> Resolv
                 out.unresolved.append({"anchor_index": i, "text": a["text"], "reason": reason})
             else:
                 r.anchor_index, r.type = i, t
+                if r.point is None:
+                    r.point = pl.point_of(r.id_scheme, r.id)
                 d = to_dict(r)
                 d["note"] = reason
                 d["chain"] = pl.chain(r.id_scheme, r.id)

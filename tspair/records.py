@@ -52,6 +52,7 @@ class Resolved:
     name: str
     level: str = ""          # place level: country / admin1 / admin2 / city
     country: str = ""
+    point: dict | None = None  # places: {"lat", "lon", "src": city | admin2 | admin1 | country} from GeoNames
 
 
 @dataclass
