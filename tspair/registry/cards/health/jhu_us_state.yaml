@@ -1,0 +1,34 @@
+id: jhu_us_state
+domain: health
+anchor_type: place
+origin: human
+priority: 2
+name: JHU CSSE COVID-19 daily cases and deaths, US states
+description: County rows summed per state; transformed to log(1 + new per day).
+docs_url: https://github.com/CSSEGISandData/COVID-19
+licence: CC BY 4.0 (JHU CSSE COVID-19 Data Repository)
+licence_url: https://creativecommons.org/licenses/by/4.0/
+access: open
+area: United States, state level
+coverage:
+  start: '2020-01-22'
+  end: '2023-03-09'
+step: 1d
+publication_lag_days: 1
+adapter:
+  type: csv
+  layout: wide
+  url: https://raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/time_series_covid19_confirmed_US.csv
+  date_format: '%m/%d/%y'
+id_match:
+  scheme: admin1
+  columns:
+    admin1_name: Province_State
+  aggregate: sum
+variables:
+- name: cases
+  url: https://raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/time_series_covid19_confirmed_US.csv
+  transform: log1p_diff
+- name: deaths
+  url: https://raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/time_series_covid19_deaths_US.csv
+  transform: log1p_diff

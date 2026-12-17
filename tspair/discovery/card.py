@@ -6,6 +6,7 @@ import json
 import re
 
 from .. import llm
+from .registry import domain_of
 
 SCHEME_FIELDS = {
     "ticker": "id = ticker symbol (e.g. AAPL)",
@@ -64,12 +65,12 @@ def to_registry_card(raw: dict, dataset: str, anchor_type: str, cand: dict, page
     urls = [adapter.get("url", ""), raw.get("licence_url", ""), raw.get("docs_url", "")] + [v.get("url", "") for v in variables]
     uncited = [u for u in urls if u and not url_cited(u, page)]
     return {
-        "dataset": dataset, "anchor_type": anchor_type, "origin": "discovered",
+        "domain": domain_of(dataset), "anchor_type": anchor_type, "origin": "discovered",
         "name": raw["name"], "description": raw["description"], "docs_url": raw["docs_url"],
         "licence": raw["licence"], "licence_url": raw["licence_url"], "access": raw["access"],
         "area": raw["area"], "coverage": {"start": raw["coverage_start"], "end": raw["coverage_end"]},
         "step": raw["step"], "publication_lag_days": raw["publication_lag_days"],
         "adapter": adapter, "id_match": id_match, "variables": variables,
-        "provenance": {"backend": cand.get("backend"), "query": cand.get("query"), "candidate_url": cand.get("url"),
+        "provenance": {"dataset": dataset, "backend": cand.get("backend"), "query": cand.get("query"), "candidate_url": cand.get("url"),
                        "uncited_urls": uncited},
     }

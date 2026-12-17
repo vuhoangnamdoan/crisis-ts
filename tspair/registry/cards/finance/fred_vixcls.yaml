@@ -1,0 +1,31 @@
+id: fred_vixcls
+domain: finance
+anchor_type: global
+origin: human
+priority: 1
+name: CBOE Volatility Index (FRED VIXCLS)
+description: Daily VIX close, one market-wide series for every post. FRED API; needs a free key in FRED_API_KEY.
+docs_url: https://fred.stlouisfed.org/series/VIXCLS
+licence: Copyrighted, CBOE; reprinted on FRED with permission
+licence_url: https://fred.stlouisfed.org/series/VIXCLS
+access: free_key
+area: US market
+coverage:
+  start: '1990-01-02'
+  end: ''
+step: 1 trading day
+publication_lag_days: 0
+adapter:
+  type: json_rest
+  key_env: FRED_API_KEY
+  url: https://api.stlouisfed.org/fred/series/observations?series_id={id}&api_key={key}&file_type=json&observation_start={start}&observation_end={end}
+  records_path: observations
+  date_field: date
+id_match:
+  scheme: global
+  fixed_key: VIXCLS
+  aggregate: first
+variables:
+- name: vix
+  column: value
+  transform: level

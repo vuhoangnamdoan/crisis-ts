@@ -1,6 +1,7 @@
 """Stage 3: choose the series per (dataset, anchor type) from the frozen registry.
 
-Code filter: approved cards for this anchor type whose coverage check passed. If more than one, the LLM orders
+Code filter: approved cards for this anchor type whose coverage check passed. If more than one: when every card
+has a ``priority`` (hand-written registry cards), they are ordered by it (lowest first); otherwise the LLM orders
 them (reason per card); retrieval then uses, per post, the first card the anchor can be mapped to (a county
 anchor can use a county card or, failing that, a country card). Output ``<run>/select/<dataset>.json``;
 you may edit it before retrieval.
@@ -21,7 +22,10 @@ def run(ctx, dataset: str, anchor_type: str) -> dict:
     if not cards:
         raise SystemExit(f"no approved {anchor_type} card for {dataset} in the frozen registry")
     order = [{"id": c["id"], "reason": "only approved card"} for c in cards]
-    if len(cards) > 1:
+    if len(cards) > 1 and all(c.get("priority") is not None for c in cards):
+        order = [{"id": c["id"], "reason": f"card priority {c['priority']}"}
+                 for c in sorted(cards, key=lambda c: (c["priority"], c["id"]))]
+    elif len(cards) > 1:
         dcard = data.dataset_card(dataset)
         src = "\n".join(f"- id={c['id']}: {c['name']} | level {c['id_match']['scheme']} | area {c['area']} | "
                         f"variables {[v['name'] for v in c['variables']]}" for c in cards)

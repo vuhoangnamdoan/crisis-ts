@@ -1,0 +1,102 @@
+id: jhu_us_county
+domain: health
+anchor_type: place
+origin: human
+priority: 1
+name: JHU CSSE COVID-19 daily cases and deaths, US counties
+description: Cumulative confirmed cases and deaths per US county; transformed to log(1 + new per day).
+docs_url: https://github.com/CSSEGISandData/COVID-19
+licence: CC BY 4.0 (JHU CSSE COVID-19 Data Repository)
+licence_url: https://creativecommons.org/licenses/by/4.0/
+access: open
+area: United States, county level
+coverage:
+  start: '2020-01-22'
+  end: '2023-03-09'
+step: 1d
+publication_lag_days: 1
+adapter:
+  type: csv
+  layout: wide
+  url: https://raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/time_series_covid19_confirmed_US.csv
+  date_format: '%m/%d/%y'
+id_match:
+  scheme: admin2
+  columns:
+    admin1_name: Province_State
+    admin2_name: Admin2
+  aggregate: first
+  aliases:
+    Saint Johns County: St. Johns
+    Saint Lucie County: St. Lucie
+    Saint Clair County: St. Clair
+    Saint Bernard Parish: St. Bernard
+    Saint Charles Parish: St. Charles
+    Saint Helena Parish: St. Helena
+    Saint James Parish: St. James
+    Saint John the Baptist Parish: St. John the Baptist
+    Saint Landry Parish: St. Landry
+    Saint Martin Parish: St. Martin
+    Saint Tammany Parish: St. Tammany
+    City of Baltimore: Baltimore City
+    Saint Mary's County: St. Mary's
+    Saint Charles County: St. Charles
+    Saint Francois County: St. Francois
+    Saint Louis County: St. Louis
+    Sainte Genevieve County: Ste. Genevieve
+    City of Alexandria: Alexandria
+    City of Bristol: Bristol
+    City of Buena Vista: Buena Vista
+    City of Charlottesville: Charlottesville
+    City of Chesapeake: Chesapeake
+    City of Colonial Heights: Colonial Heights
+    City of Covington: Covington
+    City of Danville: Danville
+    City of Emporia: Emporia
+    City of Fairfax: Fairfax City
+    City of Falls Church: Falls Church
+    City of Franklin: Franklin City
+    City of Fredericksburg: Fredericksburg
+    City of Galax: Galax
+    City of Hampton: Hampton
+    City of Harrisonburg: Harrisonburg
+    City of Hopewell: Hopewell
+    City of Lexington: Lexington
+    City of Lynchburg: Lynchburg
+    City of Manassas Park: Manassas Park
+    City of Manassas: Manassas
+    City of Martinsville: Martinsville
+    City of Newport News: Newport News
+    City of Norfolk: Norfolk
+    City of Norton: Norton
+    City of Petersburg: Petersburg
+    City of Poquoson: Poquoson
+    City of Portsmouth: Portsmouth
+    City of Radford: Radford
+    City of Richmond: Richmond City
+    City of Roanoke: Roanoke City
+    City of Salem: Salem
+    City of Staunton: Staunton
+    City of Suffolk: Suffolk
+    City of Virginia Beach: Virginia Beach
+    City of Waynesboro: Waynesboro
+    City of Williamsburg: Williamsburg
+    City of Winchester: Winchester
+    Saint Joseph County: St. Joseph
+    Saint Croix County: St. Croix
+    Juneau City and Borough: Juneau
+    Sitka City and Borough: Sitka
+    Yakutat City and Borough: Yakutat
+    City of Saint Louis: St. Louis City
+    LeFlore County: Le Flore
+    DeWitt County: De Witt
+    City and County of San Francisco: San Francisco
+    Lake and Peninsula Borough: Bristol Bay plus Lake and Peninsula
+    City and Borough of Wrangell: Wrangell
+variables:
+- name: cases
+  url: https://raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/time_series_covid19_confirmed_US.csv
+  transform: log1p_diff
+- name: deaths
+  url: https://raw.githubusercontent.com/CSSEGISandData/COVID-19/master/csse_covid_19_data/csse_covid_19_time_series/time_series_covid19_deaths_US.csv
+  transform: log1p_diff

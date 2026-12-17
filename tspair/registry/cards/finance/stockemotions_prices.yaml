@@ -1,0 +1,36 @@
+id: stockemotions_prices
+domain: finance
+anchor_type: ticker
+origin: human
+priority: 1
+name: StockEmotions daily prices per ticker
+description: Daily OHLCV per ticker released with the StockEmotions dataset (repo price/ folder), 2019-12-31 to
+  2020-12-31.
+docs_url: https://github.com/adlnlp/StockEmotions
+licence: Terms of StockTwits and Yahoo Finance, as stated in the StockEmotions README (no repo licence)
+licence_url: ''
+access: open
+area: US-listed stocks
+coverage:
+  start: '2019-12-31'
+  end: '2020-12-31'
+step: 1 trading day
+publication_lag_days: 0
+adapter:
+  type: csv
+  layout: long
+  url: https://raw.githubusercontent.com/adlnlp/StockEmotions/main/price/{id}.csv
+  date_col: Date
+id_match:
+  scheme: ticker
+  in_url: true
+  aggregate: first
+  aliases:
+    BRK.B: BRK-B
+variables:
+- name: ret
+  column: Adj Close
+  transform: log_return
+- name: vol
+  column: Volume
+  transform: log1p

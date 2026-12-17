@@ -61,10 +61,9 @@ def main():
                 card = C.to_registry_card(out["card"], args.dataset, args.anchor_type, cand, page)
                 sample = V.frequent(res, args.anchor_type, card["id_match"]["scheme"], cfg["sample_anchors"])
                 chk = check_card(card, sample, dates, cfg, ctx.cache)
-                card["checks"] = chk["checks"]
-                card["status"] = "checked" if chk["passed"] else "failed"
+                R.record_checks(card, args.dataset, chk)
                 path = R.save(card)
-                rec.update(card=card["id"], status=card["status"], path=str(path))
+                rec.update(card=card["id"], status=R.status(card, args.dataset), path=str(path))
                 n_ok += chk["passed"]
             fh.write(json.dumps(rec, default=str) + "\n")
             print(f"  [{rec.get('status', 'not usable'):>10}] {cand['title'][:70]}")

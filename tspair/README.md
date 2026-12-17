@@ -13,13 +13,15 @@ vLLM serves the model named in `config/models.yaml`.
 ```bash
 # 1-2. anchors (LLM, label-blind) and resolution
 python -m tspair.scripts.run --run pilot --dataset wnut2020 --stages anchors resolve
-# D. discovery for one anchor type: queries -> catalogue search -> card drafts -> automatic checks
-python -m tspair.scripts.discover --run pilot --dataset wnut2020 --anchor-type place
-# D5. you review: list / show / edit a YAML card / check again / approve or reject / freeze
+# D. registry: cards are written by hand per domain in tspair/registry/cards/<domain>/ (main path).
+#    Check every card of the dataset's domain against this dataset, review, approve, freeze:
+python -m tspair.scripts.registry check wnut2020 all --run pilot
 python -m tspair.scripts.registry list wnut2020
 python -m tspair.scripts.registry approve wnut2020 <card_id> --note "..."
 python -m tspair.scripts.registry freeze wnut2020
-# 3-6. select (LLM orders approved cards), retrieve, align, audit
+#    (optional, experiment only) automatic discovery adds origin: discovered cards to the same folder
+python -m tspair.scripts.discover --run pilot --dataset wnut2020 --anchor-type place
+# 3-6. select (card priority; the LLM orders cards only if some have no priority), retrieve, align, audit
 python -m tspair.scripts.run --run pilot --dataset wnut2020 --stages select retrieve align audit --anchor-type place
 # G. gate: L1 (frozen encoder + logistic regression), then L2 (RoBERTa-large fusion)
 python -m tspair.scripts.gate --run pilot --dataset wnut2020 --level 1
@@ -29,9 +31,13 @@ python -m tspair.scripts.gate --run pilot --dataset wnut2020 --level 2
 Use `--limit 50 --run smoke` on `scripts.run` for a small end-to-end run first.
 
 ## Human-in-the-loop points
-1. Registry: only `checked` cards can be approved; `freeze` writes `registry/REGISTRY.<dataset>.lock.json`,
-   and everything after discovery reads only that file. A card edited after its checks must be checked again.
-   You can add a card by hand (`origin: human`) in `registry/cards/<dataset>/`.
+1. Registry: cards live per domain (`registry/cards/finance/`, `registry/cards/health/`, ...); the dataset's
+   domain comes from `config/datasets.yaml`. Checks and decisions are stored per dataset inside each card
+   (`datasets.<dataset>`). Only `checked` cards can be approved; a card edited after its checks shows `stale` and must
+   be checked again. `freeze` writes `registry/REGISTRY.<dataset>.lock.json`, and stages 3-6 read only that file.
+   `priority` orders cards in stage 3 (1 = tried first). Retrieval tries the cards in that order and falls back to
+   the next one when a fetch fails (e.g. a county missing from the county source -> its state). Cards with
+   `anchor_type: global` (one series for every post) are fetched for the gate's fallback variant.
 2. Manual sample: `outputs/runs/<run>/audit/<dataset>_manual_check.csv` (fill `type_ok`, `quote_ok`, `resolution_ok`).
 3. Gate verdict: `outputs/gate_<dataset>_L<level>.md`.
 
