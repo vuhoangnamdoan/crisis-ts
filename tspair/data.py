@@ -1,4 +1,6 @@
-"""Load the pilot datasets into ``Post`` records (official train / val / test splits)."""
+"""Load the datasets into ``Post`` records. Splits are the keys of ``files`` in datasets.yaml (official splits where
+the dataset has them; "all" where it has none). Raw downloads are turned into the files read here by
+``tspair.scripts.prepare_data`` (except StockEmotions and WNUT-2020, read as downloaded)."""
 
 from __future__ import annotations
 
@@ -28,22 +30,29 @@ def _read(cfg: dict, split: str) -> pd.DataFrame:
                        header=0 if header else None, names=None if header else cfg["columns"])
 
 
-def load(dataset: str, splits=("train", "val", "test")) -> list[Post]:
+def load(dataset: str, splits=None) -> list[Post]:
     cfg = load_config("datasets.yaml")[dataset]
     out = []
-    for split in splits:
+    tcfg = cfg["time"]
+    for split in splits or list(cfg["files"]):
         df = _read(cfg, split)
         for r in df.to_dict("records"):
-            tcfg = cfg["time"]
             if "snowflake_col" in tcfg:
                 t = snowflake_time(r[tcfg["snowflake_col"]]).isoformat(timespec="milliseconds")
-            else:
+            elif tcfg["resolution"] == "day":
                 t = str(r[tcfg["col"]])[:10]
-            given = [{"type": g["type"], "text": str(r[g["col"]]).strip(), "source": "metadata"}
-                     for g in cfg.get("given_anchors", []) if str(r[g["col"]]).strip()]
+            else:
+                t = str(r[tcfg["col"]])
+            given = []
+            for g in cfg.get("given_anchors", []):
+                vals = str(r[g["col"]]).split(g["sep"]) if g.get("sep") else [str(r[g["col"]])]
+                for v in dict.fromkeys(v.strip() for v in vals):
+                    if v:
+                        given.append({"type": g["type"], "text": v, "source": "metadata"})
+            meta = {c: r[c] for c in cfg.get("meta_cols", [])}
             out.append(Post(post_id=str(r[cfg["id_col"]]), dataset=dataset, split=split,
                             text=str(r[cfg["text_col"]]), t_post=t, t_res=tcfg["resolution"],
-                            label=str(r[cfg["label_col"]]), given_anchors=given))
+                            label=str(r[cfg["label_col"]]), given_anchors=given, meta=meta))
     return out
 
 

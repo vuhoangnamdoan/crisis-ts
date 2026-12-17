@@ -1,9 +1,13 @@
 # tspair: pair posts with time series, then test whether the series helps
 
-Design: `RESEARCH_CONTEXT.md` §4.2–4.7 (in the CrisisTS notes folder). Pilots: `stockemotions`, `wnut2020`.
+Design: `RESEARCH_CONTEXT.md` §4.2–4.9 (in the CrisisTS notes folder). Datasets (`config/datasets.yaml`):
+`stockemotions`, `wnut2020` (pilots), `crisislext26`, `crisislext6`, `hf_fintweets`, `caves`, `dabiri`.
 
-Not in git (copy to the cluster by hand): `dataset/pilots/{stockemotions,wnut2020}/` (data) and `raw/gazetteer.sqlite`
-(GeoNames; rebuild with `python -m scripts.build_gazetteer` or copy). `tspair/outputs/` is ignored too.
+Not in git (copy to the cluster by hand): `dataset/pilots/` (data), `dataset/raw/` (raw downloads) and
+`raw/gazetteer.sqlite` (GeoNames; rebuild with `python -m scripts.build_gazetteer` or copy). `tspair/outputs/` is ignored too.
+The five datasets after the pilots are built from `dataset/raw/` into `dataset/pilots/<dataset>/` with
+`python -m tspair.scripts.prepare_data` (run once, or copy `dataset/pilots/` built here). CrisisLex and HF financial-tweets
+have no official split: their posts get split `all` until the split rule is decided (the gate needs train/val/test).
 
 ## Order of a run (cluster)
 

@@ -31,6 +31,12 @@ LEVEL_RANK = {"admin2": 3, "admin1": 2, "country": 1}
 ROLE_RANK = {"subject": 0, "location_of_event": 0, "author_location": 1, "comparison": 2, "other": 2}
 TOPIC_TYPES = {"health_topic", "index_commodity", "hazard"}
 _TICKER = re.compile(r"^[A-Z][A-Z.\-]{0,5}$")
+# Common country names not in GeoNames countryInfo (checked before the admin1 / city search, so "America" is not
+# matched to a US town or county of that name). Keys are norm() forms.
+COUNTRY_ALIASES = {"america": "US", "united states of america": "US", "the united states": "US", "u s": "US",
+                   "u s a": "US", "the us": "US", "the usa": "US", "uk": "GB", "u k": "GB", "the uk": "GB",
+                   "britain": "GB", "great britain": "GB", "the netherlands": "NL", "holland": "NL",
+                   "south korea": "KR", "north korea": "KP", "russia": "RU", "uae": "AE"}
 
 
 def norm(s: str) -> str:
@@ -60,6 +66,9 @@ class Places:
             if c.isalpha() and cc in ("US", "CA", "AU"):
                 self.admin1_by.setdefault(norm(c), []).append(code)
         self.gaz_cc = {r[0] for r in self.db.execute("SELECT DISTINCT cc FROM places")}
+        for k, iso2 in COUNTRY_ALIASES.items():
+            if iso2 in self.country_name:
+                self.country_by.setdefault(k, iso2)
 
     def chain(self, scheme: str, code: str) -> dict:
         """Codes and names of the place and every level above it, so a source that only has coarser

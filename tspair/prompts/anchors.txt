@@ -2,8 +2,9 @@ Task: list the anchors in one social media post.
 
 An anchor is something named in the post that a measured time series could describe. Types:
 - place: a country, state/province, county, city or other named area
-- ticker: a stock ticker or cashtag ($$AAPL -> AAPL)
+- ticker: a stock symbol written as a cashtag ($$AAPL -> AAPL) or written in capitals and used as a stock symbol
 - organisation: a named company, agency or institution (not a ticker)
+- person: a named person (a politician, executive, celebrity)
 - product: a named product or service
 - index_commodity: a market index, currency, interest rate or commodity (Dow, S&P 500, oil, gold, bitcoin)
 - health_topic: a measurable health quantity or disease topic (cases, deaths, tests, hospital admissions, a named disease)
@@ -23,6 +24,11 @@ For each anchor give:
 Rules:
 - Only anchors named in the post. Do not add anchors that are only implied.
 - Mentions of the platform or user handles (@USER) and links (HTTPURL) are not anchors.
+- A company or brand written as a word (Tesla, TESLA, Visa, Dodge) is an organisation or product, not a ticker and
+  not a place. A crypto coin (bitcoin, BTC) is index_commodity.
+- Chat abbreviations and slang (GL, GLTA, AH, RH, IMO, ATH, EOD, YOLO) are not anchors.
+- A named person is a person, not an organisation.
+- A number, price, percentage, date or amount on its own (500, $$12.50, 3%) is not an anchor.
 - If the post names nothing a time series could describe, return an empty list and "abstain": true.
 
 Posting date: $date

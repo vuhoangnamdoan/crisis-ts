@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-ANCHOR_TYPES = ["place", "ticker", "organisation", "product", "index_commodity", "health_topic",
+ANCHOR_TYPES = ["place", "ticker", "organisation", "person", "product", "index_commodity", "health_topic",
                 "hazard", "event", "other"]
 ROLES = ["subject", "location_of_event", "author_location", "comparison", "other"]
 
@@ -19,6 +19,7 @@ class Post:
     t_res: str               # "day" or "ms"
     label: str
     given_anchors: list = field(default_factory=list)   # [{"type", "text", "source": "metadata"}]
+    meta: dict = field(default_factory=dict)            # dataset metadata kept with the post, never sent to the LLM
 
 
 @dataclass

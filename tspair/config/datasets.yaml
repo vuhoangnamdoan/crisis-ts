@@ -1,5 +1,8 @@
-# Pilot datasets. Paths are relative to <repo>/dataset/pilots/ (not in git; copy by hand).
-# The dataset card (domain, description, span) is what tool discovery sees; the label never is.
+# Datasets. Paths are relative to <repo>/dataset/pilots/ (not in git; copy by hand). The five datasets after the
+# pilots are built from <repo>/dataset/raw/ by `python -m tspair.scripts.prepare_data`.
+# The dataset card (name, domain, description, span) is what discovery and selection see; the label never is.
+# Split "all" = no official split (the split rule is decided before the gate). meta_cols are kept with each post
+# and never sent to the LLM.
 
 stockemotions:
   name: "StockEmotions"
@@ -30,4 +33,71 @@ wnut2020:
   label_col: Label
   labels: [UNINFORMATIVE, INFORMATIVE]
   time: {snowflake_col: Id, resolution: ms}
+  given_anchors: []
+
+crisislext26:
+  name: "CrisisLexT26"
+  domain: crisis
+  description: "Tweets posted during 26 crisis events in 2012-2013 (floods, earthquakes, fires, bombings, typhoons, ...), in several countries."
+  language: en
+  files: {all: crisislext26/all.csv}
+  format: csv
+  id_col: id
+  text_col: text
+  label_col: label            # Informativeness: Related and informative / Related - but not informative / Not related / Not applicable
+  time: {snowflake_col: id, resolution: ms}
+  given_anchors: []
+  meta_cols: [event, event_name, event_country, event_location, event_type, event_start, info_type, info_source]
+
+crisislext6:
+  name: "CrisisLexT6"
+  domain: crisis
+  description: "Tweets posted during 6 crisis events in 2012-2013 (hurricane, floods, tornado, explosion, bombings) in the US, Canada and Australia."
+  language: en
+  files: {all: crisislext6/all.csv}
+  format: csv
+  id_col: id
+  text_col: text
+  label_col: label            # on-topic / off-topic
+  time: {snowflake_col: id, resolution: ms}
+  given_anchors: []
+  meta_cols: [event]
+
+hf_fintweets:
+  name: "HF financial-tweets (StephanAkkerman/financial-tweets)"
+  domain: finance
+  description: "Finance tweets about stocks and crypto assets, mostly 2022, 2023 and 2026, with the tickers each tweet mentions."
+  language: en
+  files: {all: hf_fintweets/all.csv}     # 10,000-row sample of the labelled rows, stratified by label x year (seed 0)
+  format: csv
+  id_col: id
+  text_col: text
+  label_col: label            # BULLISH / BEARISH / NEUTRAL
+  time: {col: created_at, resolution: ms}
+  given_anchors: [{col: tickers, type: ticker, sep: " "}]
+
+caves:
+  name: "CAVES (COVID-19 anti-vaccine tweets)"
+  domain: health
+  description: "Tweets about COVID-19 vaccines, mostly 2020-2021, worldwide, no location field."
+  language: en
+  files: {train: caves/train.csv, val: caves/val.csv, test: caves/test.csv}
+  format: csv
+  id_col: id
+  text_col: text
+  label_col: label            # anti-vaccine concern types, multi-label (space-separated)
+  time: {snowflake_col: id, resolution: ms}
+  given_anchors: []
+
+dabiri:
+  name: "Dabiri & Heaslip traffic tweets"
+  domain: traffic
+  description: "Tweets from the USA and south Canada, 2011-2017 (mostly 2017), about traffic incidents, traffic conditions, or unrelated topics."
+  language: en
+  files: {train: dabiri/train.csv, test: dabiri/test.csv}
+  format: csv
+  id_col: id
+  text_col: text
+  label_col: label            # 0 / 1 / 2 (NT / TI / TCI, coding inferred from counts)
+  time: {snowflake_col: id, resolution: ms}
   given_anchors: []

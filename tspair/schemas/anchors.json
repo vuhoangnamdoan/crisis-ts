@@ -11,7 +11,7 @@
         "additionalProperties": false,
         "required": ["type", "text", "quote", "role", "qualifier"],
         "properties": {
-          "type": {"type": "string", "enum": ["place", "ticker", "organisation", "product", "index_commodity",
+          "type": {"type": "string", "enum": ["place", "ticker", "organisation", "person", "product", "index_commodity",
                                               "health_topic", "hazard", "event", "other"]},
           "text": {"type": "string", "minLength": 1, "maxLength": 120},
           "quote": {"type": "string", "minLength": 1, "maxLength": 200},
