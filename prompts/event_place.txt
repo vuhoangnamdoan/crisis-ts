@@ -1,0 +1,28 @@
+TASK
+Below is the Wikipedia text about one crisis event. Name the single place where the event's impact was
+centred, so that weather at that place can stand for the event. Use only the text.
+
+STEPS
+1. Find where the text says the hazard hit hardest or where most of the damage, flooding, burning or
+   evacuation happened. If several places are named, take the one the text presents as the main impact
+   area. Do not take the place where the event started or formed (a storm's origin at sea) unless it is
+   also where it hit.
+2. Write the place as its full standard name, the way a map or gazetteer lists it ("Houston", "Fort
+   McMurray", "Butte County"). If a larger place is only written to say where it lies, put it in
+   qualifier ("Paradise" with qualifier "California").
+3. Give the level: local (city, town, village, island) or county (county, parish, district). If the
+   text only names a state, a region or a country, abstain.
+4. Copy, word for word, the one sentence of the text that supports your choice into quote.
+5. If the text does not name a clear main impact place, abstain.
+
+RULES
+- Use only the text below. Do not add places it does not name.
+- A storm or event name is not a place.
+- Do not write coordinates.
+- quote must be copied exactly from the text.
+
+EVENT SUMMARY
+$event_summary
+
+WIKIPEDIA TEXT
+$text

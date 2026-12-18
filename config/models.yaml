@@ -10,10 +10,12 @@ base_url: http://localhost:8000/v1
 models:                 # model of each LLM step; must be the name the vLLM server serves
   reader: Qwen/Qwen3.5-9B
   resolver: Qwen/Qwen3.5-9B
+  event_place: Qwen/Qwen3.5-9B   # Path 2: one call per event (14), picks the event's main impact place
 
 thinking:               # true: the model reasons step by step before answering (better judgment, slower)
   reader: false
   resolver: false        # picks one row from a list: no thinking needed
+  event_place: false     # Path 2, 14 calls only: set true to compare (needs --reasoning-parser qwen3)
 
 sampling:               # settings sent with each call, chosen by the step's thinking switch
   # max_tokens stops a runaway reply; the largest Reader reply seen was 380 tokens

@@ -11,6 +11,9 @@
 #   countries         ISO 3166-1 alpha-2 codes, used by the gazetteer filter
 #   bbox              [min_lon, min_lat, max_lon, max_lat] footprint box
 #   sources           URLs used for the hand-filled fields
+# Optional, Path 2:
+#   wikipedia_title   page to read for the event. Default: Wikipedia search for the event name; the page found
+#                     is written to outputs/runs/main_path2/event_site/<event>.json, check it
 
 events:
   california_wildfires_2018:
@@ -35,6 +38,7 @@ events:
     end: "2016-07-04"
     countries: [CA]
     bbox: [-112.6, 55.1, -109.9, 59.3]
+    wikipedia_title: 2016 Fort McMurray wildfire   # Path 2: the search for the event name alone finds "List of wildfires"
     sources:
       - https://en.wikipedia.org/wiki/2016_Fort_McMurray_wildfire   # start, countries, bbox (Wood Buffalo AB; spread into SK)
       - https://globalnews.ca/news/2804668/fort-mcmurray-wildfire-the-beast-finally-under-control/   # end (declared under control 4 Jul 2016)
@@ -190,6 +194,7 @@ events:
     end: "2017-06-14"
     countries: [LK]
     bbox: [79.2, 5.4, 82.4, 10.4]
+    wikipedia_title: 2017 Sri Lanka floods         # Path 2: the search for the event name alone finds "Sri Lanka"
     sources:
       - https://floodobservatory.colorado.edu/wiki/FloodReport:Report-004474   # start, end (DFO 4474: 2017-05-23 to 2017-06-14)
       - https://en.wikipedia.org/wiki/2017_Sri_Lanka_floods   # countries (15 districts, Sri Lanka only)

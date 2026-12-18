@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "abstain": {"type": "boolean"},
+    "place": {
+      "type": "object",
+      "properties": {
+        "text": {"type": "string", "maxLength": 100},
+        "level": {"enum": ["local", "county"]},
+        "qualifier": {"type": "string", "maxLength": 100},
+        "quote": {"type": "string", "maxLength": 600},
+        "reason": {"type": "string", "maxLength": 200}
+      },
+      "required": ["text", "level", "qualifier", "quote", "reason"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["abstain", "place"],
+  "additionalProperties": false
+}

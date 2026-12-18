@@ -138,3 +138,33 @@ def test_link_drops_incomplete_weather(ctx):  # noqa: F811
     l1 = {r["tweet_id"]: r for r in ctx.store("link").read("e1")}[tweets()[0].tweet_id]
     assert l1["status"] == "dropped" and l1["drop"]["stage"] == "weather"
     assert l1["drop"]["reason_code"] == "weather_missing"
+
+
+# ---- CSV export ------------------------------------------------------------------------------------
+def _export():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("export_csv", Path(__file__).parents[1] / "scripts/export_csv.py")
+    ex = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ex)
+    return ex
+
+
+def test_export_labels_follow_original_rules():
+    ex = _export()
+    assert ex.labels("not_humanitarian", "Hurricane") == {
+        "label_useful": "not_humanitarian", "label_urgent": "not_humanitarian", "label_sudden": "Not_Crisis_period"}
+    assert ex.labels("rescue_volunteering_or_donation_effort", "Flood")["label_urgent"] == "not_urgent"
+    assert ex.labels("caution_and_advice", "Hurricane") == {
+        "label_useful": "useful", "label_urgent": "urgent", "label_sudden": "Non_Sudden_Crisis"}
+    assert ex.labels("injured_or_dead_people", "Wildfire")["label_sudden"] == "Sudden_Crisis"
+
+
+def test_export_window_text_is_numpy_style():
+    import numpy as np
+    ex = _export()
+    values = {name: [float(i * 10 + j) for i in range(20)] for j, (name, _) in enumerate(ex.FEATURES)}
+    s = ex.window_text(values)
+    assert "," not in s and s.count("[") == 21
+    flat = np.array(s.replace("[", " ").replace("]", " ").split(), dtype=float).reshape(20, len(ex.FEATURES))
+    assert flat[0, 1] == 1.0 and flat[19, 0] == 190.0
