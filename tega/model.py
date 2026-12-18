@@ -1,9 +1,10 @@
 """TEGA model (stage3_math/tega_math.md §5): channel-interval evidence tokens, null-aware grounding with a
 zero null value, text-only head p0, grounded head p1, utility estimator and gate, per task.
 
-    p0 = softmax(W0 h_cls)                         p1 = softmax(W1 [h_cls; r_bar])
+    z0 = W0 h_cls (text logits, always used)      c = W1 [h_cls; r_bar] (weather correction)
+    p0 = softmax(z0)                               p1 = softmax(z0 + c)
     Δ̂ = g_ψ(h_cls, r_bar, ν̄, H(A), Q, H(p0), margin(p0))      g = σ((Δ̂ − η) / τ)
-    p  = (1 − g) p0 + g p1
+    p  = softmax(z0 + g·c)       the gate scales only the correction; g = 0 gives exactly p0
 """
 
 import math
@@ -110,8 +111,10 @@ class TEGA(nn.Module):
         hc, rb = self.drop(h_cls), self.drop(r_bar)
         out = {"nu_bar": nu_bar, "ent_bar": ent_bar, "alpha": alpha}
         for t in self.p0:
-            lp0 = torch.log_softmax(self.p0[t](hc).float(), -1)
-            lp1 = torch.log_softmax(self.p1[t](torch.cat([hc, rb], -1)).float(), -1)
+            z0 = self.p0[t](hc).float()
+            corr = self.p1[t](torch.cat([hc, rb], -1)).float()       # correction to the text logits
+            lp0 = torch.log_softmax(z0, -1)
+            lp1 = torch.log_softmax(z0 + corr, -1)
             o = {"lp0": lp0, "lp1": lp1}
             if self.use_gate:
                 p0 = lp0.exp()
@@ -121,9 +124,7 @@ class TEGA(nn.Module):
                                    ent_bar[:, None].detach(), Q, conf], -1).float()
                 d_hat = self.util[t](feats).squeeze(-1)
                 g = torch.sigmoid((d_hat - eta) / tau)
-                o.update(d_hat=d_hat, g=g,
-                         lp=torch.logaddexp(lp0 + torch.log1p(-g.clamp(max=1 - 1e-6))[:, None],
-                                            lp1 + torch.log(g.clamp(min=1e-6))[:, None]))
+                o.update(d_hat=d_hat, g=g, lp=torch.log_softmax(z0 + g[:, None] * corr, -1))
             out[t] = o
         return out
 

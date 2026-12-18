@@ -22,7 +22,7 @@ bash tega/run.sh
    the other folds and scores the held-out one:
    $\Delta=\ell(p_0)-\ell(p_1)$ and $\Delta^{\text{ev}}=\tfrac15\sum_s \ell(p_1\mid \text{same-event window } s)-\ell(p_1)$.
 2. **TEGA.** $\mathcal L=\mathrm{CE}(p)+0.5\,\mathrm{CE}(p_0)+0.5\,\mathrm{CE}(p_1)+\mathrm{Huber}_{1}(\hat\Delta,\Delta^{\text{oof}})+0.1\,\mathcal L_{\text{interv}}$,
-   with $p=(1-g)p_0+g\,p_1$, $g=\sigma(\hat\Delta)$ during training.
+   with $p=\mathrm{softmax}(z_0+g\,c)$: the text logits $z_0$ are always used and the gate scales only the weather correction $c$ ($p_1=\mathrm{softmax}(z_0+c)$); $g=\sigma(\hat\Delta)$ during training.
    $\mathcal L_{\text{interv}}$: a window from another event; push $\hat\Delta$ below 0 and keep $p$ close to $p_0$.
 3. **Test.** Macro-F1 of p0 (text), p1 (grounded), soft TEGA, hard gate with η chosen on dev, harm-bounded η for
    urgent (dev HarmRate ≤ 0.05), oracle gate; the same with a window from another event; help / harm vs p0;
@@ -33,6 +33,7 @@ bash tega/run.sh
 - No resolution embedding: one resolution (6-hourly) only.
 - η is tuned on dev rows of the training events, not on held-out training events (this split has none).
 - Utility-MLP inputs are detached, so the utility loss does not train the encoder.
+- Fusion is a gated logit residual, not the probability mixture of tega_math.md §5.5 (Lemma 4 no longer applies; g = 0 still gives exactly p0).
 - Loss is cross-entropy; the roberta baseline used focal loss. p0 is the in-model text-only reference.
 
 Cost: 6 RoBERTa-large trainings per run (5 folds + final), plus 5 × swap passes per fold.
