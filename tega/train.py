@@ -26,7 +26,7 @@ from sklearn.metrics import f1_score
 from torch.utils.data import DataLoader
 from transformers import AutoTokenizer
 
-from roberta.data import HOLDOUT, LABELS
+from roberta.data import CSV_PATH, HOLDOUT, LABELS
 
 from .data import MAIN_TASKS, Q_COLS, event_folds, load, swap_pool
 from .model import TEGA
@@ -295,11 +295,13 @@ def main():
     p.add_argument("--oof", default=None, help="reuse saved cross-fitted targets (.npz)")
     p.add_argument("--max_steps", type=int, default=0, help="cap steps per epoch (smoke test)")
     p.add_argument("--limit", type=int, default=0, help="use only N rows per part (smoke test)")
+    p.add_argument("--csv", default=CSV_PATH, help="dataset CSV (tab-separated, export_csv.py format)")
+    p.add_argument("--holdout_event", default=None, help="test on this one event (default: HOLDOUT crisis type)")
     p.add_argument("--name", default=None)
     args = p.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    d = load()
+    d = load(args.csv, args.holdout_event)
     if args.limit:
         rng = np.random.default_rng(args.seed)          # random rows, so several events stay in
         keep = np.sort(np.concatenate([rng.permutation(np.where(d["part"] == s)[0])[: args.limit]
@@ -307,7 +309,7 @@ def main():
         d = {k: ([v[i] for i in keep] if isinstance(v, list) else
                  {t: a[keep] for t, a in v.items()} if isinstance(v, dict) else v[keep]) for k, v in d.items()}
     tasks = args.tasks
-    name = args.name or f"tega_{args.target}_{'-'.join(tasks)}"
+    name = args.name or f"tega_{args.target}_{'-'.join(tasks)}" + (f"_out-{args.holdout_event}" if args.holdout_event else "")
     out = os.path.join(OUT_DIR, name)
     os.makedirs(out, exist_ok=True)
     B = Batches(d, AutoTokenizer.from_pretrained(args.encoder))
@@ -336,7 +338,7 @@ def main():
     oof_stats = {t: {"delta_mean": float(np.nanmean(delta[t])), "delta_ev_mean": float(np.nanmean(delta_ev[t])),
                      "share_delta_ev_gt_0": float(np.nanmean(delta_ev[t] > 0)),
                      "rows_without_swap": int(np.isnan(delta_ev[t][train_rows]).sum())} for t in tasks}
-    result = {"args": vars(args), "holdout": HOLDOUT, "folds": folds, "dev_best": best, "oof": oof_stats,
+    result = {"args": vars(args), "holdout": args.holdout_event or HOLDOUT, "folds": folds, "dev_best": best, "oof": oof_stats,
               "sizes": {s: int((d["part"] == s).sum()) for s in ("train", "dev", "test")}, **res}
     path = os.path.join(out, f"seed{args.seed}.json")
     json.dump(result, open(path, "w"), indent=1, default=str)

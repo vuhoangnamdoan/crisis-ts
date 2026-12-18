@@ -8,13 +8,19 @@ from roberta.data import CSV_PATH, HOLDOUT, LABELS, parse_window
 
 MAIN_TASKS = ["useful", "urgent", "humanitarian"]
 # Reliability features Q (per post): how the site was found. Binary, from the CSV.
-Q_COLS = [("level", "county"), ("tier", "B"), ("how", "picked")]
+Q_COLS = [("level", "county"), ("tier", "B"), ("how", "picked"), ("group", "event")]   # group=event: Path 2 row
 
 
-def load(path=CSV_PATH):
+def load(path=CSV_PATH, holdout_event=None):
+    """Test = one event if `holdout_event` is given, else the HOLDOUT crisis type (as roberta/)."""
     df = pd.read_csv(path, sep="\t").reset_index(drop=True)
     windows = np.stack([parse_window(w) for w in df.Window]).astype(np.float32)   # (n, L, C)
-    test = (df.Crisis_Type == HOLDOUT).to_numpy()
+    if holdout_event:
+        if holdout_event not in set(df.event):
+            raise SystemExit(f"unknown event {holdout_event!r}; events: {sorted(set(df.event))}")
+        test = (df.event == holdout_event).to_numpy()
+    else:
+        test = (df.Crisis_Type == HOLDOUT).to_numpy()
     part = np.where(test, "test", df.split.to_numpy())                          # train / dev / test
 
     train = part == "train"
