@@ -8,7 +8,7 @@ description: ERA5 hourly single levels sampled at the ERA5 cell of the resolved 
   from GeoNames), aggregated to 6-hourly steps ending at 00/06/12/18 UTC, as in geoalign.
 docs_url: https://developers.google.com/earth-engine/datasets/catalog/ECMWF_ERA5_HOURLY
 licence: Copernicus licence (C3S ERA5), via Google Earth Engine
-licence_url: https://cds.climate.copernicus.eu/api/v2/terms/static/licence-to-use-copernicus-products.pdf
+licence_url: https://cds.climate.copernicus.eu/licences/licence-to-use-copernicus-products
 access: open
 area: global, 0.25 degree grid
 coverage:
